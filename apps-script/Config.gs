@@ -6,7 +6,7 @@
  */
 
 /** 系统版本：不要手改，用 node push.js 发布 */
-var APP_VERSION = '0.1.3';
+var APP_VERSION = '0.1.4';
 var APP_DATE = '2026-12-28';
 /** 中文程序名：网页标题、页脚用 */
 var APP_NAME = '校外比赛得奖';

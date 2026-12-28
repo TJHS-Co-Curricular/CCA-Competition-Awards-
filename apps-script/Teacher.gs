@@ -258,11 +258,19 @@ function appVoid(p) {
   });
 }
 
+/** 照申请表登记（先填学生或学会，再找比赛）：申请表格要的选项 */
+function enterInit() {
+  requireEnter_();
+  var ss = ssActive_();
+  return { kinds: APP_KINDS, clubs: clubs_(ss), meetings: meetings_(ss), today: Utilities.formatDate(new Date(), APP_TZ, 'yyyy-MM-dd'), thisYear: thisYear_() };
+}
+
 /** 贴上学号后先给老师看姓名和班级（还没保存） */
 function stuPreview(p) {
   requireEnter_();
   var ss = ssActive_(); p = p || {};
-  var c = byId_(tbl_(ss, 'comps').list, '比赛ID')[p.compId];
+  // 还没选比赛（照申请表登记，先填学生）：先用今年的名单，选了比赛保存时再按比赛年份检查
+  var c = p.compId ? byId_(tbl_(ss, 'comps').list, '比赛ID')[p.compId] : { '年份': thisYear_() };
   if (!c) throw new Error('找不到比赛，请重新载入');
   var ids = splitIds_(p.text), seen = {};
   if (ids.length > MAX_IDS) return { ok: false, errors: ['一次最多 ' + MAX_IDS + ' 个学号（这次 ' + ids.length + ' 个）'] };

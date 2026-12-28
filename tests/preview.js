@@ -56,6 +56,9 @@ async function shot(browser, name, user, page, dark, width, act) {
       await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(500); await p.click('#addP'); await p.selectOption('#pk', '联课团体'); await p.waitForTimeout(200);
     }));
     res.push(await shot(browser, '1b-comp-form' + s, T, '', dark, 1280, async p => { await p.click('[data-newc]'); await p.waitForTimeout(300); }));
+    res.push(await shot(browser, '0a-wizard-1' + s, T, '', dark, 1280, async p => { await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '个人'); await p.fill('#psid', 'A10005'); await p.press('#psid', 'Tab'); await p.waitForTimeout(400); }));
+    res.push(await shot(browser, '0b-wizard-2' + s, T, '', dark, 1280, async p => { await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '个人'); await p.fill('#psid', 'A10005'); await p.press('#psid', 'Tab'); await p.waitForTimeout(400); await p.click('#wNext'); await p.waitForTimeout(500); }));
+    res.push(await shot(browser, '0c-wizard-3' + s, T, '', dark, 1280, async p => { await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '个人'); await p.fill('#psid', 'A10005'); await p.press('#psid', 'Tab'); await p.waitForTimeout(400); await p.click('#wNext'); await p.waitForTimeout(500); await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(600); }));
     res.push(await shot(browser, '4-list' + s, T, 'list', dark, 1280));
     res.push(await shot(browser, '5-queue' + s, B, 'approve', dark, 1280));
     res.push(await shot(browser, '6-approve' + s, B, 'approve', dark, 1280, click('[data-dir]')));

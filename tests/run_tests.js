@@ -341,6 +341,9 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('申请：接收日期不对 → 挡下', /接收日期/.test(appSave(T, { compId: C1, f: AP({ '接收日期': '32.01.2027' }) }).errors.join()));
   ok('申请：PPT 链接要 https', /https/.test(appSave(T, { compId: C1, f: AP({ 'PPT链接': 'javascript:alert(1)' }) }).errors.join()));
   ok('申请：个人申请学号不存在 → 挡下', /不存在/.test(appSave(T, { compId: C1, f: { '申请类型': '个人', '学号': 'A99999', '接收日期': Y + '-03-10' } }).errors.join()));
+  ok('照申请表登记：先填学号（还没选比赛）→ 用今年的名单显示姓名班级', (x => x.ok && x.year === Y && x.list[0].name === '测试1' && x.list[0].cls === 'J1A')(as(T, () => ctx.stuPreview({ text: '10001' }))));
+  ok('照申请表登记：表格选项（类型、学会、今天）', (x => x.kinds.join() === '个人,联课团体' && x.clubs.length === 2 && /^\d{4}-\d\d-\d\d$/.test(x.today))(as(T, () => ctx.enterInit())));
+  throws('照申请表登记：训导处不能用', () => as(DIS, () => ctx.enterInit()), /只有联课处老师、主任/);
   r = appSave(T, { compId: C1, f: AP() });
   const P1 = r.appId, apps = () => ctx.tbl_(ss, 'apps').list;
   ok('申请：新增联课团体申请；学会名称存快照，接收者 = 登入的人，日期存 yyyy-MM-dd', r.ok && /^P\d{4}-\d{4}$/.test(P1) && (x => x['学会代码'] === 'A01' && x['学会名称'] === '测试学会甲' && x['接收者'] === T && x['接收日期'] === Y + '-03-10')(apps().find(x => x['申请ID'] === P1)), r);

@@ -6,15 +6,65 @@
 
   var SR = { q: '', list: [] }, C = null, FROM = 'enter', AF = null;
 
+  /* 两种登记方法（维护者定 2026-12-28：两种都做）：
+     A. 照申请表登记：先填学生（或联课团体）→ 找比赛 → 奖项（照纸本申请表的顺序，一张一张打）
+     B. 先找赛事 → 打开这一届 → 在比赛页加申请（同一场比赛有很多份申请时方便） */
+  var W = null;   // 照申请表登记进行中：{f: 申请栏位, title: 显示}
+
   function drawEnter() {
     FROM = 'enter'; C = null;
-    $('view').innerHTML = '<div class="card"><h3>1. 找赛事</h3><p class="hint">先搜索已经有的赛事（中文名、英文名、别名都可以），找不到才新增。</p>' +
+    $('view').innerHTML = (W ? '<div class="card"><h3>照申请表登记 · 第 2 步：找这张申请表的比赛</h3><p><b>' + esc(W.title) + '</b></p>' +
+        '<div class="row"><button id="wBack">‹ 改申请资料</button><button id="wQuit">取消</button></div></div>' :
+      '<div class="card"><h3>照申请表登记</h3><p class="hint">照纸本申请表的顺序：先填学生（或联课团体）→ 找比赛 → 登记奖项。</p>' +
+        '<button class="main" id="wStart">＋ 照申请表登记</button></div>') +
+      '<div class="card"><h3>' + (W ? '找赛事' : '或：先找赛事') + '</h3><p class="hint">先搜索已经有的赛事（中文名、英文名、别名都可以），找不到才新增。' + (W ? '找到后按「选这一届」，或「登记新的一届」。' : '同一场比赛有很多份申请时，从这里打开比赛比较方便。') + '</p>' +
       '<div class="row"><input id="q" type="text" style="width:360px" placeholder="例：华罗庚、Olimpiad…" value="' + esc(SR.q) + '"><button id="qGo">搜索</button>' +
       '<span class="sp"></span><button id="evNew">＋ 新增赛事</button></div><div id="evForm"></div><div id="hits"></div></div>';
     on('qGo', 'click', doSearch);
     on('q', 'keydown', function (e) { if (e.key === 'Enter') doSearch(); });
     on('evNew', 'click', drawEvtForm);
+    on('wStart', 'click', function () { drawWizard(null); });
+    on('wBack', 'click', function () { drawWizard(W.f); });
+    on('wQuit', 'click', function () { W = null; delete S.edits.app; drawEnter(); });
     doSearch();
+  }
+
+  /** 照申请表登记 · 第 1 步：申请资料（学生 / 联课团体、接收日期、颁奖…） */
+  function drawWizard(old) {
+    $('view').innerHTML = '<p class="hint">载入中…</p>';
+    call('enterInit').then(function (o) {
+      var v = old ? { kind: old['申请类型'], sid: old['学号'], club: old['学会代码'], recv: old['接收日期'], give: old['是否颁奖'], meeting: old['周会ID'], ppt: old['PPT'], sites: old['Sites'], pptLink: old['PPT链接'] } : null;
+      $('view').innerHTML = '<div class="card" id="wBox"><h3>照申请表登记 · 第 1 步：申请资料</h3>' + appFieldsHtml(null, o, v) +
+        '<p class="hint">* = 必填。下一步找比赛；选好比赛才保存。</p>' +
+        '<div class="row"><button class="main" id="wNext">下一步：找比赛 ›</button><button id="wCancel">取消</button></div></div>';
+      appFieldsBind($('wBox'), null, '');
+      O = o;
+      on('wCancel', 'click', function () { if (!leaveOk()) return; W = null; delete S.edits.app; drawEnter(); });
+      on('wNext', 'click', function () {
+        var f = appFieldsRead(null), errs = [];
+        if (!f['申请类型']) errs.push('请选申请类型');
+        else if (f['申请类型'] === '个人' && !f['学号'].trim()) errs.push('个人申请要填学号');
+        else if (f['申请类型'] === '个人' && /学号不存在/.test($('psidN').textContent)) errs.push('学号 ' + f['学号'] + ' 不存在');
+        else if (f['申请类型'] !== '个人' && !f['学会代码']) errs.push('请选联课团体');
+        if (!f['接收日期']) errs.push('接收日期不能空白');
+        if (errs.length) { msg('err', errs.join('\n')); return; }
+        var club = O.clubs.filter(function (k) { return k.code === f['学会代码']; })[0];
+        W = { f: f, title: f['申请类型'] === '个人' ? '个人申请 · ' + ($('psidN').textContent || f['学号']) : '联课团体申请 · ' + (club ? club.code + ' ' + club.name : f['学会代码']) };
+        msg('', ''); drawEnter();
+      });
+    }).catch(fail);
+  }
+  var O = null;
+
+  /** 照申请表登记 · 第 3 步：选好比赛 → 保存申请 → 打开比赛页，直接登记奖项 */
+  function wizardFinish(compId) {
+    call('appSave', { compId: compId, f: W.f }).then(function (r) {
+      if (!r.ok) { notSaved(r); return; }
+      W = null; delete S.edits.app; S.edits = {}; AF = null;
+      C = r.view; drawComp();
+      msg('ok', '✔ 已新增申请 ' + r.appId + '，请登记奖项');
+      var nx = appById(r.appId); if (nx) awardForm(nx, null);
+    }).catch(fail);
   }
 
   function doSearch() {
@@ -28,10 +78,10 @@
     $('hits').innerHTML = (SR.q ? '' : '<p class="hint">最近用过的赛事：</p>') + SR.list.map(function (e, i) {
       return '<div class="hit"><b>' + esc(e.zh) + '</b> <span class="muted">' + esc(e.en) + '</span>' + (e.type ? ' <span class="tag">' + esc(e.type) + '</span>' : '') +
         (e.alias ? ' <span class="hint">别名：' + esc(e.alias) + '</span>' : '') +
-        '<div class="comps">' + e.comps.map(function (c) { return '<button data-open="' + esc(c.id) + '">打开：' + esc(c.name) + (c.level ? ' · ' + esc(c.level) : '') + '</button>'; }).join('') +
+        '<div class="comps">' + e.comps.map(function (c) { return '<button data-open="' + esc(c.id) + '">' + (W ? '选这一届：' : '打开：') + esc(c.name) + (c.level ? ' · ' + esc(c.level) : '') + '</button>'; }).join('') +
         '<button data-newc="' + i + '">＋ 登记新的一届</button></div><div id="nc' + i + '"></div></div>';
     }).join('');
-    all('[data-open]', $('hits')).forEach(function (b) { b.addEventListener('click', function () { openComp(b.dataset.open); }); });
+    all('[data-open]', $('hits')).forEach(function (b) { b.addEventListener('click', function () { if (W) wizardFinish(b.dataset.open); else openComp(b.dataset.open); }); });
     all('[data-newc]', $('hits')).forEach(function (b) { b.addEventListener('click', function () { drawCompForm(+b.dataset.newc); }); });
   }
 
@@ -78,6 +128,7 @@
       call('compCreate', { eventId: e.id, year: $('cy').value, session: $('cs').value, date: $('cd').value, host: $('ch').value, explain: explainOf($('cEx')) }).then(function (r) {
         b.disabled = false;
         if (!r.ok) { showMissing($('cEx'), r.missing); if (r.errors && r.errors.length) notSaved(r); else msg('', ''); return; }
+        if (W) { wizardFinish(r.id); return; }
         msg('ok', '✔ 已建立比赛 ' + r.id + '，请登记申请'); openComp(r.id, true);
       }).catch(function (err) { b.disabled = false; fail(err); });
     });
@@ -197,47 +248,61 @@
   }
 
   /* ---------- 申请表单（新增 / 修改） ---------- */
-  function appForm(x) {
-    var box = x ? $('ap-' + x.id).querySelector('[data-apf]') : $('apf');
-    all('[data-apf]').concat([$('apf')]).forEach(function (b) { if (b !== box) b.innerHTML = ''; });
-    var v = x || { kind: '', sid: '', club: '', recv: C.today, give: true, meeting: '', ppt: false, sites: false, pptLink: '' };
-    box.innerHTML = '<div class="award"><h4>' + (x ? '修改申请 ' + esc(x.id) : '新增申请') + '</h4><div class="grid2">' +
-      (x ? '<label>申请</label><b>' + esc(appTitle(x)) + '</b>' :
-        '<label>申请类型</label><select id="pk">' + opts(C.kinds, '', '— 请选 —') + '</select>' +
-        '<label class="p1">学号</label><span class="p1"><input id="psid" type="text" class="small" maxlength="10" placeholder="例：A27001"> <span class="hint" id="psidN"></span></span>' +
-        '<label class="p2">联课团体</label><select id="pclub" class="p2">' + opts(C.clubs.map(function (k) { return { v: k.code, t: k.code + ' ' + k.name }; }), '', C.clubs.length ? '— 请选 —' : '（读不到应用中心的学会名单）') + '</select>') +
-      '<label>接收日期</label><input id="prv" type="date" value="' + esc(v.recv) + '">' +
+  /* 申请的栏位：比赛页的「新增 / 修改申请」和首页的「照申请表登记」共用。o = {kinds, clubs, meetings, today} */
+  function appFieldsHtml(x, o, v) {
+    v = v || x || { kind: '', sid: '', club: '', recv: o.today, give: true, meeting: '', ppt: false, sites: false, pptLink: '' };
+    return '<div class="grid2">' +
+      (x ? '<label>申请</label><b class="full">' + esc(appTitle(x)) + '</b>' :
+        '<label>申请类型 *</label><select id="pk">' + opts(o.kinds, v.kind, '— 请选 —') + '</select><span></span><span></span>' +
+        '<label class="p1">学号 *</label><span class="p1 full"><input id="psid" type="text" class="small" maxlength="10" placeholder="A27001" value="' + esc(v.sid) + '"> <span class="hint" id="psidN"></span></span>' +
+        '<label class="p2">联课团体 *</label><select id="pclub" class="p2">' + opts(o.clubs.map(function (k) { return { v: k.code, t: k.code + ' ' + k.name }; }), v.club, o.clubs.length ? '— 请选 —' : '（读不到应用中心的学会名单）') + '</select><span class="p2"></span><span class="p2"></span>') +
+      '<label>接收日期 *</label><input id="prv" type="date" value="' + esc(v.recv) + '">' +
       '<label>接收者</label><span>' + esc(x ? x.recvBy : D.me.email) + ' <span class="hint">（自动 = 登入的人）</span></span>' +
       '<label>周会颁奖</label><label><input type="checkbox" id="pg"' + (v.give ? ' checked' : '') + '> 要在周会颁奖（不颁奖照样交训导处）</label>' +
-      '<label>周会</label><select id="pm">' + opts((C.meetings || []).map(function (m) { return { v: m.id, t: m.name + '（' + m.dateText + '）' }; }), v.meeting, '— 还没安排 —') + '</select>' +
+      '<label>周会</label><select id="pm">' + opts((o.meetings || []).map(function (m) { return { v: m.id, t: m.name + '（' + m.dateText + '）' }; }), v.meeting, '— 还没安排 —') + '</select>' +
       '<label>PPT / Sites</label><span class="full"><label><input type="checkbox" id="pp"' + (v.ppt ? ' checked' : '') + '> PPT</label> <label><input type="checkbox" id="ps"' + (v.sites ? ' checked' : '') + '> Google Sites</label></span>' +
       '<label class="p2x">PPT / Canva 链接</label><input id="pl" type="text" class="full p2x" maxlength="500" value="' + esc(v.pptLink) + '" placeholder="https://…（也可以在申请下面上传文件；两种都收）">' +
-      '</div><p class="hint">申请表、团体名单、PPT 文件在保存申请后上传（没交也可以先保存，主任会看到「未交」）。</p>' +
-      '<div class="row"><button class="main" id="psave">保存申请</button><button id="pcancel">取消</button></div></div>';
+      '</div>';
+  }
+  /** 绑定：类型切换显示学号 / 学会；打完学号马上显示姓名和班级。compId 空 = 还没选比赛（先用今年的名单） */
+  function appFieldsBind(box, x, compId) {
     var kindShow = function () {
       var k = x ? (x.one ? '个人' : '联课团体') : $('pk').value;
       all('.p1', box).forEach(function (e) { e.hidden = k !== '个人'; });
-      all('.p2', box).forEach(function (e) { e.hidden = k !== '联课团体'; });
-      all('.p2x', box).forEach(function (e) { e.hidden = k !== '联课团体'; });
+      all('.p2, .p2x', box).forEach(function (e) { e.hidden = k !== '联课团体'; });
     };
     if (!x) on('pk', 'change', kindShow);
     kindShow();
     var gm = function () { $('pm').disabled = !$('pg').checked; }; on('pg', 'change', gm); gm();
-    if (!x) on('psid', 'change', function () {
+    var look = function () {
       var t = $('psid').value.trim(); if (!t) { $('psidN').textContent = ''; return; }
-      call('stuPreview', { compId: C.comp.id, text: t }).then(function (r) {
+      call('stuPreview', { compId: compId || '', text: t }).then(function (r) {
         var s = r.ok && r.list[0];
         $('psidN').innerHTML = !s ? '' : !s.found ? '<span class="bad">✘ 学号不存在</span>' : esc(s.sid + ' ' + s.name + ' ' + s.cls) + (!s.inYear && !r.yearMissing ? ' <span class="warn">⚠ 不在 ' + esc(r.year) + ' 年名单</span>' : '');
       }).catch(fail);
-    });
+    };
+    if (!x) { on('psid', 'change', look); if ($('psid').value.trim()) look(); }
     all('input, select', box).forEach(function (el) { el.addEventListener('input', function () { el.classList.add('chg'); S.edits.app = true; }); });
+  }
+  function appFieldsRead(x) {
+    var f = { '接收日期': $('prv').value, '是否颁奖': $('pg').checked, '周会ID': $('pm').value, 'PPT': $('pp').checked, 'Sites': $('ps').checked, 'PPT链接': $('pl').value };
+    if (!x) { f['申请类型'] = $('pk').value; f['学号'] = $('psid').value; f['学会代码'] = $('pclub').value; }
+    return f;
+  }
+
+  /* ---------- 申请表单（比赛页：新增 / 修改） ---------- */
+  function appForm(x) {
+    var box = x ? $('ap-' + x.id).querySelector('[data-apf]') : $('apf');
+    all('[data-apf]').concat([$('apf')]).forEach(function (b) { if (b !== box) b.innerHTML = ''; });
+    box.innerHTML = '<div class="award"><h4>' + (x ? '修改申请 ' + esc(x.id) : '新增申请') + '</h4>' + appFieldsHtml(x, C) +
+      '<p class="hint">* = 必填。申请表、团体名单、PPT 文件在保存申请后上传（没交也可以先保存，主任会看到「未交」）。</p>' +
+      '<div class="row"><button class="main" id="psave">保存申请</button><button id="pcancel">取消</button></div></div>';
+    appFieldsBind(box, x, C.comp.id);
     box.scrollIntoView();
     on('pcancel', 'click', function () { if (!leaveOk()) return; delete S.edits.app; box.innerHTML = ''; });
     on('psave', 'click', function () {
       var b = $('psave'); b.disabled = true;
-      var f = { '接收日期': $('prv').value, '是否颁奖': $('pg').checked, '周会ID': $('pm').value, 'PPT': $('pp').checked, 'Sites': $('ps').checked, 'PPT链接': $('pl').value };
-      if (!x) { f['申请类型'] = $('pk').value; f['学号'] = $('psid').value; f['学会代码'] = $('pclub').value; }
-      call('appSave', { compId: C.comp.id, appId: x ? x.id : '', token: x ? x.token : '', f: f }).then(function (r) {
+      call('appSave', { compId: C.comp.id, appId: x ? x.id : '', token: x ? x.token : '', f: appFieldsRead(x) }).then(function (r) {
         b.disabled = false;
         if (!r.ok) { notSaved(r); return; }
         delete S.edits.app; C = r.view; drawComp();
