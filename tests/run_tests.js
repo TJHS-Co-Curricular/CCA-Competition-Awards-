@@ -110,13 +110,16 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('外观：用规范的颜色变量名字', ['--bg', '--surface', '--surface-2', '--line', '--text', '--text-2', '--muted', '--accent', '--accent-soft', '--accent-ink', '--good', '--warn', '--bad', '--good-soft', '--warn-soft', '--bad-soft', '--radius', '--shadow', '--font', '--mono'].every(v => th.includes(v + ':')));
   const hard = fs.readdirSync(SRC).filter(f => f.endsWith('.html') && f !== 'Theme.html').map(f => [f, fs.readFileSync(path.join(SRC, f), 'utf8').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []]).filter(x => x[1].length);
   ok('外观：网页组件里不写死颜色（只在 Theme.html 的变量里）', !hard.length, hard);
+  // Google 的 createHtmlOutputFromFile 会检查 HTML：只有 JavaScript 的文件一定要整个包在 <script> 里（不然报 Malformed HTML content）
+  const jsOnly = fs.readdirSync(SRC).filter(f => /^Js.*\.html$/.test(f)).filter(f => !/^\s*<script>[\s\S]*<\/script>\s*$/.test(fs.readFileSync(path.join(SRC, f), 'utf8')) || /<\/script/.test(fs.readFileSync(path.join(SRC, f), 'utf8').replace(/<\/script>\s*$/, '')));
+  ok('外观：Js*.html 整个包在 <script> 里（Google 的 HTML 检查才会过），include_ 拿掉外层', !jsOnly.length && !/^\s*<script>/.test(ctx.include_('JsAdmin')), jsOnly);
   ok('外观：网页不连外网（Google Fonts、CDN）', fs.readdirSync(SRC).filter(f => f.endsWith('.html')).every(f => !/<(script|link)[^>]+(src|href)="https?:/.test(fs.readFileSync(path.join(SRC, f), 'utf8'))));
 }
 
 /* ===== 2. 系统设定是独立页面，只有管理员（前后端分离） ===== */
 {
   const render = (file, vars) => {
-    const src = fs.readFileSync(path.join(SRC, file + '.html'), 'utf8').replace(/<\?!=\s*include_\('(\w+)'\)\s*;?\s*\?>/g, (m, n) => fs.readFileSync(path.join(SRC, n + '.html'), 'utf8'));
+    const src = fs.readFileSync(path.join(SRC, file + '.html'), 'utf8').replace(/<\?!=\s*include_\('(\w+)'\)\s*;?\s*\?>/g, (m, n) => ctx.include_(n));
     let code = 'let out = "";\n', i = 0, m; const re = /<\?(=|!=)?([\s\S]*?)\?>/g;
     while ((m = re.exec(src))) { code += 'out += ' + JSON.stringify(src.slice(i, m.index)) + ';\n'; code += m[1] ? 'out += (' + m[2] + ');\n' : m[2] + '\n'; i = re.lastIndex; }
     return new Function(...Object.keys(vars), code + 'out += ' + JSON.stringify(src.slice(i)) + ';\nreturn out;')(...Object.values(vars));

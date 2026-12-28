@@ -1,3 +1,5 @@
+<script>
+/* 外面的 <script> 只是为了让 Google 的 HTML 检查通过；include_ 会拿掉它，内容放进 AppPage 的 <script> 里 */
   /* ==================== 界面 1：联课处老师（JsApp，放进 AppPage 的 <script> 里） ====================
      登记比赛：先搜索赛事 → 打开这一届或登记新的一届 → 申请（一张申请表：个人 / 联课团体）→ 奖项（一个奖一笔，团体可贴多个学号）
      保存 = 检查通过自动送主任审批；被退回的（草稿）改好再保存，自动回到待审批 */
@@ -378,3 +380,4 @@
       msg('ok', '✔ 已保存 ' + r.awardId + (r.added ? '：新增 ' + r.added + ' 位学生' : '') + (r.back ? '；' + r.back + ' 位改好送回审批' : '') + (r.added || r.back ? '，已送主任审批' : ''));
     }).catch(function (e) { b.disabled = false; fail(e); });
   }
+</script>

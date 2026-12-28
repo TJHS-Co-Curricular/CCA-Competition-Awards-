@@ -45,9 +45,15 @@ function doGet(e) {
   return out;
 }
 
-/** 模板里用：<?!= include_('Theme') ?> */
+/**
+ * 模板里用：<?!= include_('Theme') ?>
+ * Js*.html 只有 JavaScript：文件外面包一层 <script>（不包的话 Google 会把 '<tr' + … 当成坏掉的 HTML，
+ * 报「Malformed HTML content」），这里拿掉那一层，放进 AppPage 已经开好的 <script> 里。
+ */
 function include_(file) {
-  return HtmlService.createHtmlOutputFromFile(file).getContent();
+  var s = HtmlService.createHtmlOutputFromFile(file).getContent();
+  var m = /^\s*<script>([\s\S]*)<\/script>\s*$/.exec(s);
+  return m ? m[1] : s;
 }
 
 /** 一般页面的网址：设定「网址 / 管理页」，没填就用这次打开的部署 */

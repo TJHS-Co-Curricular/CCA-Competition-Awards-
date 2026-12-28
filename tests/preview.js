@@ -9,7 +9,7 @@ const { ctx, as } = require('./run_tests.js');
 const SRC = path.join(__dirname, '..', 'apps-script'), OUT = path.join(__dirname, '..', '.preview');
 const { chromium } = require(process.env.PW_MODULE || 'playwright');   // 没装在项目里时：PW_MODULE=…/playwright-core
 const render = (file, vars) => {
-  const src = fs.readFileSync(path.join(SRC, file + '.html'), 'utf8').replace(/<\?!=\s*include_\('(\w+)'\)\s*;?\s*\?>/g, (m, n) => fs.readFileSync(path.join(SRC, n + '.html'), 'utf8'));
+  const src = fs.readFileSync(path.join(SRC, file + '.html'), 'utf8').replace(/<\?!=\s*include_\('(\w+)'\)\s*;?\s*\?>/g, (m, n) => ctx.include_(n));
   let code = 'let out = "";\n', i = 0, m; const re = /<\?(=|!=)?([\s\S]*?)\?>/g;
   while ((m = re.exec(src))) { code += 'out += ' + JSON.stringify(src.slice(i, m.index)) + ';\n' + (m[1] ? 'out += (' + m[2] + ');\n' : m[2] + '\n'); i = re.lastIndex; }
   return new Function(...Object.keys(vars), code + 'out += ' + JSON.stringify(src.slice(i)) + ';\nreturn out;')(...Object.values(vars));
