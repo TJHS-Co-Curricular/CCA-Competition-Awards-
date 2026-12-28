@@ -75,6 +75,9 @@ function awardToken_(a, recs) {
   return hash_([a['更新时间'], a['状态']].concat(recs.map(function (r) { return r['记录ID'] + r['状态'] + r['更新时间']; })).join('|'));
 }
 
+/** 一个赛事现在的样子 → 识别码（编辑时别人刚改过就挡下） */
+function evtToken_(e) { return hash_(['赛事ID', '中文名', '英文名', '别名', '类型', '状态', '更新时间'].map(function (k) { return e[k]; }).join('|')); }
+
 /** 一份申请现在的样子 → 识别码 */
 function appToken_(x) { return hash_(['申请ID', '更新时间', '状态', '接收日期', '是否颁奖', '周会ID', 'PPT', 'Sites', 'PPT链接', '申请表', '名单', 'PPT文件'].map(function (k) { return x[k]; }).join('|')); }
 

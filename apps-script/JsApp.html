@@ -79,34 +79,43 @@
       return '<div class="hit"><b>' + esc(e.zh) + '</b> <span class="muted">' + esc(e.en) + '</span>' + (e.type ? ' <span class="tag">' + esc(e.type) + '</span>' : '') +
         (e.alias ? ' <span class="hint">别名：' + esc(e.alias) + '</span>' : '') +
         '<div class="comps">' + e.comps.map(function (c) { return '<button data-open="' + esc(c.id) + '">' + (W ? '选这一届：' : '打开：') + esc(c.name) + (c.level ? ' · ' + esc(c.level) : '') + '</button>'; }).join('') +
-        '<button data-newc="' + i + '">＋ 登记新的一届</button></div><div id="nc' + i + '"></div></div>';
+        '<button data-newc="' + i + '">＋ 登记新的一届</button><button class="linkbtn" data-edite="' + i + '">编辑赛事</button></div><div id="nc' + i + '"></div></div>';
     }).join('');
     all('[data-open]', $('hits')).forEach(function (b) { b.addEventListener('click', function () { if (W) wizardFinish(b.dataset.open); else openComp(b.dataset.open); }); });
     all('[data-newc]', $('hits')).forEach(function (b) { b.addEventListener('click', function () { drawCompForm(+b.dataset.newc); }); });
+    all('[data-edite]', $('hits')).forEach(function (b) { b.addEventListener('click', function () { drawEvtForm(+b.dataset.edite); }); });
   }
 
-  /** 新增赛事：名字一样会挡下；相似的要写说明（不会自动合并） */
-  function drawEvtForm() {
-    $('evForm').innerHTML = '<div class="award"><h4>新增赛事</h4><div class="grid2">' +
-      '<label>中文名</label><input id="ezh" type="text" maxlength="100" class="full" value="' + esc(SR.q) + '">' +
-      '<label>英文名</label><input id="een" type="text" maxlength="150" class="full">' +
-      '<label>别名</label><input id="eal" type="text" maxlength="200" class="full" placeholder="其它常见写法，用「、」分开（可空）">' +
-      '<label>类型</label><input id="ety" type="text" maxlength="30" placeholder="例：学术、体育、艺术（可空）"></div>' +
-      '<p class="hint">名称不要写年份和届数（「2027 第13届」由下一步的比赛自动组合）。</p><div id="evEx"></div>' +
+  /** 新增 / 编辑赛事：名字一样会挡下；相似的要写说明（不会自动合并）。i = 编辑第几个搜索结果（省略 = 新增） */
+  function drawEvtForm(i) {
+    var e = i === undefined || typeof i === 'object' ? null : SR.list[i], box = e ? $('nc' + i) : $('evForm');
+    all('[id^="nc"]', $('hits')).concat([$('evForm')]).forEach(function (x) { if (x !== box) x.innerHTML = ''; });
+    var v = e || { zh: SR.q, en: '', alias: '', type: '' };
+    box.innerHTML = '<div class="award"><h4>' + (e ? '编辑赛事 ' + esc(e.id) : '新增赛事') + '</h4><div class="grid2">' +
+      '<label>中文名 *</label><input id="ezh" type="text" maxlength="100" class="full" value="' + esc(v.zh) + '">' +
+      '<label>英文名</label><input id="een" type="text" maxlength="150" class="full" value="' + esc(v.en) + '">' +
+      '<label>别名</label><input id="eal" type="text" maxlength="200" class="full" placeholder="其它常见写法，用「、」分开（可空）" value="' + esc(v.alias) + '">' +
+      '<label>类型</label><input id="ety" type="text" maxlength="30" placeholder="例：学术、体育、艺术（可空）" value="' + esc(v.type) + '"></div>' +
+      '<p class="hint">名称不要写年份和届数（「2027 第13届」由比赛自动组合）。' + (e && e.comps.length ? '<b>改了中文名，这个赛事每一届比赛的全名都会跟着改。</b>' : '') + '</p><div id="evEx"></div>' +
       '<div class="row"><button class="main" id="evSave">保存赛事</button><button id="evCancel">取消</button></div></div>';
-    on('evCancel', 'click', function () { $('evForm').innerHTML = ''; });
+    all('input', box).forEach(function (el) { el.addEventListener('input', function () { el.classList.add('chg'); S.edits.evt = true; }); });
+    on('evCancel', 'click', function () { delete S.edits.evt; box.innerHTML = ''; });
     on('evSave', 'click', function () {
       var b = $('evSave'); b.disabled = true;
-      call('evtCreate', { zh: $('ezh').value, en: $('een').value, alias: $('eal').value, type: $('ety').value, explain: explainOf($('evEx')) }).then(function (r) {
+      var f = { zh: $('ezh').value, en: $('een').value, alias: $('eal').value, type: $('ety').value, explain: explainOf($('evEx')) };
+      if (e) { f.id = e.id; f.token = e.token; }
+      call(e ? 'evtUpdate' : 'evtCreate', f).then(function (r) {
         b.disabled = false;
         if (!r.ok) { showMissing($('evEx'), r.missing); if (r.errors && r.errors.length) notSaved(r); else msg('', ''); return; }
-        msg('ok', '✔ 已新增赛事 ' + r.id + '，请登记这一届比赛');
-        SR.q = $('ezh').value; $('evForm').innerHTML = ''; $('q').value = SR.q;
+        delete S.edits.evt;
+        var id = e ? e.id : r.id;
+        msg('ok', e ? (r.saved ? '✔ 已保存赛事 ' + id + (r.renamed ? '；' + r.renamed + ' 届比赛的全名跟着改了' : '') : '没有改动') : '✔ 已新增赛事 ' + id + '，请登记这一届比赛');
+        SR.q = $('ezh').value; box.innerHTML = ''; $('q').value = SR.q;
         call('evtSearch', SR.q).then(function (d) {
           SR.list = d.list; drawHits();
-          var i = SR.list.map(function (e) { return e.id; }).indexOf(r.id); if (i >= 0) drawCompForm(i);
+          var k = SR.list.map(function (x) { return x.id; }).indexOf(id); if (k >= 0 && !e) drawCompForm(k);
         }).catch(fail);
-      }).catch(function (e) { b.disabled = false; fail(e); });
+      }).catch(function (err) { b.disabled = false; fail(err); });
     });
   }
 

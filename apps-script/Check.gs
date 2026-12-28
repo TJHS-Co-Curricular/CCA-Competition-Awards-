@@ -95,7 +95,9 @@ function checkComp_(x) {
 function checkEvent_(x) {
   var errors = [], warns = [], zh = trim_(x.zh), en = trim_(x.en), same = [], like = [];
   if (!zh) errors.push('中文名不能空白');
-  var mine = [zh, en].concat(String(x.alias || '').split(/[、,，;；]/).map(trim_)).filter(Boolean);
+  // x.keep = 编辑时原本就有的名字：已经检查过、说明过，不再比一次（只比新打的名字）
+  var keep = (x.keep || []).map(normKey_);
+  var mine = [zh, en].concat(String(x.alias || '').split(/[、,，;；]/).map(trim_)).filter(function (n) { return n && keep.indexOf(normKey_(n)) < 0; });
   (x.events || []).forEach(function (e) {
     if (e['状态'] === '作废') return;
     var theirs = evtNames_(e), hit = false, near = false;

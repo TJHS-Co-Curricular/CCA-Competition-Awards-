@@ -332,6 +332,19 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   const sg = as(T, () => ctx.evtSearch('测试数学比赛')).list[0].suggest;
   ok('比赛：建议「上一届 + 1」，年份建议今年（连续新增也不会自动递增）', sg.session === '13' && sg.year === Y, sg);
 
+  // ---- 编辑赛事 ----
+  let eh = as(T, () => ctx.evtSearch('测试数学比赛')).list.find(x => x.id === E1);
+  const upd = (o) => as(T, () => ctx.evtUpdate(Object.assign({ id: E1, token: eh.token, zh: eh.zh, en: eh.en, alias: eh.alias, type: eh.type }, o)));
+  ok('编辑赛事：和别的赛事名字一样 → 挡下', /已经有这个赛事/.test(upd({ zh: '全国测试数学竞赛' }).errors.join()));
+  ok('编辑赛事：只改别名，不用填相似说明（不和自己比）', upd({ alias: '测试数赛' }).ok);
+  ok('编辑赛事：用旧的识别码 → 挡下（别人刚改过）', !upd({ type: '学术' }).ok);
+  eh = as(T, () => ctx.evtSearch('测试数学比赛')).list.find(x => x.id === E1);
+  r = upd({ zh: '全国测试数学比赛（新名）', explain: { similar: '同一个赛事改名' } });
+  ok('编辑赛事：改中文名 → 每一届比赛的全名跟着改，有修改记录', r.ok && r.renamed === 2 && ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === C1)['全名'] === Y + '年第12届全国测试数学比赛（新名）' && ss.getSheetByName('修改记录').rows().some(x => x[2] === '比赛全名跟着改'), r);
+  eh = as(T, () => ctx.evtSearch('全国测试数学比赛（新名）')).list.find(x => x.id === E1);
+  ok('编辑赛事：改回原名', upd({ zh: '全国测试数学比赛', explain: { similar: '改回' } }).ok && ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === C1)['全名'] === Y + '年第12届全国测试数学比赛');
+  throws('编辑赛事：训导处不能改', () => as(DIS, () => ctx.evtUpdate({ id: E1 })), /只有联课处老师、主任/);
+
   // ---- 申请（一张申请表：个人 / 联课团体）----
   const appSave = (u, p) => as(u, () => ctx.appSave(p));
   const AP = (o) => Object.assign({ '申请类型': '联课团体', '学会代码': 'a01', '接收日期': '10.03.' + Y, '是否颁奖': true }, o);

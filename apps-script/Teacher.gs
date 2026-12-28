@@ -35,7 +35,7 @@ function evtSearch(q) {
   return { thisYear: ty, list: hits.slice(0, 20).map(function (h) {
     var e = h.e, l = last[e['赛事ID']];
     var mine = (comps[e['赛事ID']] || []).slice().sort(function (a, b) { return a['年份'] < b['年份'] ? 1 : -1; }).slice(0, 6);
-    return { id: e['赛事ID'], zh: e['中文名'], en: e['英文名'], alias: e['别名'], type: e['类型'],
+    return { id: e['赛事ID'], zh: e['中文名'], en: e['英文名'], alias: e['别名'], type: e['类型'], token: evtToken_(e),
       comps: mine.map(function (c) { return { id: c['比赛ID'], name: c['全名'], year: c['年份'], session: c['届数'], date: dmy_(c['比赛日期']), level: c['级别'] }; }),
       // 建议「上一届 + 1」；年份一律建议今年，不从上一笔自动递增（开发方向第 9 节验收）
       suggest: { year: ty, session: l && l['届数'] ? String(+l['届数'] + 1) : '' } };
@@ -59,6 +59,53 @@ function evtCreate(p) {
     audit_(ss, who.email, '新增赛事', f.zh + (note ? '（' + note + '）' : ''), id, '', f.zh);
     cacheBump_();
     return { ok: true, id: id, suggest: { year: thisYear_(), session: '' } };
+  });
+}
+
+/**
+ * 编辑赛事：中文名、英文名、别名、类型（维护者要求 2026-12-28）
+ * 检查和新增一样：和别的赛事名字一样挡下，相似要填说明（不自动合并）。
+ * 中文名改了：这个赛事每一届比赛的「全名」跟着改（全名 = 年份 + 届数 + 赛事名），修改记录写旧 → 新。
+ * @param p {id, token, zh, en, alias, type, explain}
+ */
+function evtUpdate(p) {
+  var who = requireEnter_();
+  var ss = ssActive_(); p = p || {};
+  var f;
+  try { f = { zh: cleanText_(trim_(p.zh), 100, '中文名'), en: cleanText_(trim_(p.en), 150, '英文名'), alias: cleanText_(trim_(p.alias), 200, '别名'), type: cleanText_(trim_(p.type), 30, '类型') }; }
+  catch (e) { return { ok: false, errors: [e.message] }; }
+  return withLock_(function () {
+    var t = tbl_(ss, 'events'), e = byId_(t.list, '赛事ID')[p.id];
+    if (!e || e['状态'] === '作废') return { ok: false, errors: ['找不到这个赛事，请重新搜索'] };
+    if (evtToken_(e) !== p.token) return { ok: false, errors: ['这个赛事在你打开之后被别人改过了，请重新搜索再改'] };
+    var map = { zh: '中文名', en: '英文名', alias: '别名', type: '类型' }, diff = [], vals = {};
+    Object.keys(map).forEach(function (k) { if (trim_(e[map[k]]) !== f[k]) { vals[map[k]] = f[k]; diff.push(map[k] + '：' + (e[map[k]] || '空') + ' → ' + (f[k] || '空')); } });
+    if (!diff.length) return { ok: true, saved: 0 };
+    var others = t.list.filter(function (x) { return x['赛事ID'] !== e['赛事ID']; });
+    var res = checkEvent_({ zh: f.zh, en: f.en, alias: f.alias, events: others, keep: evtNames_(e), explain: p.explain });
+    if (!res.ok) return { ok: false, errors: res.errors, missing: res.missing };
+    var now = nowText_(), logs = [];
+    vals['更新时间'] = now;
+    writeCells_(t, [{ row: e._row, vals: vals }]);
+    var note = res.warns.map(function (w) { return w.text + ' → 说明：' + trim_(p.explain[w.key]); }).join('；');
+    logs.push({ action: '编辑赛事', id: e['赛事ID'], detail: diff.join('；') + (note ? '（' + note + '）' : ''), before: e['中文名'], after: f.zh });
+    var renamed = 0;
+    if (vals['中文名'] !== undefined) {
+      var cs = tbl_(ss, 'comps'), edits = [];
+      cs.list.forEach(function (c) {
+        if (c['赛事ID'] !== e['赛事ID']) return;
+        var name = compName_(c['年份'], c['届数'], f.zh);
+        if (name === c['全名']) return;
+        edits.push({ row: c._row, vals: { '全名': name, '更新时间': now } });
+        logs.push({ action: '比赛全名跟着改', id: c['比赛ID'], before: c['全名'], after: name });
+      });
+      writeCells_(cs, edits);
+      renamed = edits.length;
+    }
+    SpreadsheetApp.flush();
+    cacheBump_();
+    auditMany_(ss, who.email, logs);
+    return { ok: true, saved: diff.length, renamed: renamed };
   });
 }
 
