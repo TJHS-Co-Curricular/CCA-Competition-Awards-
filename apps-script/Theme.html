@@ -1,0 +1,152 @@
+<style>
+  /* ===== 共用颜色、字体和基本版面（每个网页的 <head> 先 include_('Theme')）=====
+     照全局规范 70-web-ui.md：颜色变量用固定名字，三段深色模式，组件里不写死颜色（测试会扫）。
+     每个项目只改 --accent 系列做区分；同一个系统家族用同一份颜色值。
+     字体用电脑自带的，不连 Google Fonts / CDN（离线也能显示）。 */
+  :root {
+    --bg: #f5f7fa; --surface: #fff; --surface-2: #f4f6f9; --line: #dfe5ec; --line-2: #eef1f5;
+    --text: #17212b; --text-2: #3b4652; --muted: #5b6876; --faint: #8a96a3;
+    --accent: #1f4e79; --accent-soft: #e8f0f8; --accent-ink: #2d6aa3; --on-accent: #fff;
+    --good: #1e7a46; --warn: #8a5a00; --bad: #b3261e;
+    --good-soft: #e6f4ea; --warn-soft: #fff6db; --bad-soft: #fde4e1;
+    --hover: #f5f9fd; --focus: #4a8fd1;
+    --radius: 10px; --shadow: 0 1px 2px rgba(16,24,40,.04);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 400ms;
+    /* 顶栏（深色模式也一样是深蓝） */
+    --bar-bg: #12304d; --bar-text: #d6e2ee; --bar-muted: #9fb3c8; --seal: #b3302a; --bar-gold: #d9b15a;
+    --font: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", -apple-system, "Segoe UI", system-ui, sans-serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --line: #2b3a49; --line-2: #223140;
+      --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
+      --accent: #3f7fbf; --accent-soft: #1b3047; --accent-ink: #8ec1ef;
+      --good: #7fd6a1; --warn: #e8c063; --bad: #f2948b;
+      --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
+      --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3); color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1720; --surface: #16212c; --surface-2: #1b2733; --line: #2b3a49; --line-2: #223140;
+    --text: #e3e9ef; --text-2: #c2ccd6; --muted: #93a1ae; --faint: #6f7d8a;
+    --accent: #3f7fbf; --accent-soft: #1b3047; --accent-ink: #8ec1ef;
+    --good: #7fd6a1; --warn: #e8c063; --bad: #f2948b;
+    --good-soft: #173a27; --warn-soft: #3b3215; --bad-soft: #45201d;
+    --hover: #1d2c3b; --focus: #8ec1ef; --shadow: 0 1px 2px rgba(0,0,0,.3); color-scheme: dark;
+  }
+  /* 打印一律亮色 */
+  @media print {
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+      --bg: #fff; --surface: #fff; --surface-2: #f4f6f9; --line: #cfd6de; --text: #17212b; --text-2: #3b4652; --muted: #5b6876;
+      --accent: #1f4e79; --accent-soft: #e8f0f8; --accent-ink: #2d6aa3; color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); font-size: 14px; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  a { color: var(--accent-ink); }
+  /* 顶栏 */
+  .appbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; min-height: 52px; background: var(--bar-bg); color: var(--bar-text); }
+  .appbar .brand { display: flex; align-items: center; gap: 10px; color: var(--on-accent); font-weight: 700; white-space: nowrap; }
+  .appbar .seal { width: 34px; height: 34px; border-radius: 5px; background: var(--seal); color: var(--on-accent); display: grid; place-items: center; font-size: 12px; font-weight: 900; line-height: 1.05; text-align: center;
+                  box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), inset 0 0 0 4px var(--seal); }
+  .appbar .links { display: flex; gap: 2px; align-self: stretch; }
+  .appbar .links a { display: flex; align-items: center; padding: 0 12px; color: var(--bar-text); text-decoration: none; border-bottom: 3px solid transparent; }
+  .appbar .links a:hover { color: var(--on-accent); }
+  .appbar .links a.on { color: var(--on-accent); font-weight: 700; border-bottom-color: var(--bar-gold); }
+  .appbar .links a[hidden] { display: none; }
+  .appbar .sp { flex: 1; }
+  .appbar small { color: var(--bar-muted); font-size: 12px; }
+  .appbar .hd { color: var(--bar-text); background: transparent; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; padding: 2px 9px; font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; }
+  .appbar .hd:hover { background: rgba(255,255,255,.1); }
+  main { padding: 14px 16px 40px; max-width: 1200px; margin: 0 auto; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; box-shadow: var(--shadow); }
+  .card h3 { margin: 0 0 8px; font-size: 16px; color: var(--accent-ink); }
+  .hint { color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .msg { padding: 10px 14px; border-radius: 10px; margin: 8px 0; font-size: 13px; line-height: 1.6; white-space: pre-line; }
+  .msg.ok { background: var(--good-soft); color: var(--good); } .msg.err { background: var(--bad-soft); color: var(--bad); } .msg.info { background: var(--accent-soft); color: var(--accent-ink); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .form { display: grid; grid-template-columns: 140px 1fr; gap: 6px 10px; max-width: 720px; align-items: center; }
+  input, select, textarea { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+  input.chg, select.chg { background: var(--warn-soft); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 6px 0 10px; }
+  .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; padding: 8px 14px; color: var(--text-2); }
+  .tabs button.on { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 700; }
+  .tbl { overflow-x: auto; }
+  tr.off td { color: var(--faint); }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; margin: 1px 2px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; transition: border-color var(--dur-fast); }
+  button:hover { border-color: var(--faint); }
+  button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  table { border-collapse: collapse; background: var(--surface); width: 100%; }
+  th, td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  th { background: var(--accent-soft); color: var(--accent-ink); white-space: nowrap; }
+  tr:hover td { background: var(--hover); }
+  .sitefoot { color: var(--faint); font-size: 12px; padding: 14px 18px 18px; text-align: center; line-height: 1.8; }
+  /* ===== 本系统（校外比赛得奖）===== */
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: var(--surface-2); color: var(--text-2); }
+  .pill.s-草稿 { background: var(--bad-soft); color: var(--bad); }
+  .pill.s-待审批 { background: var(--warn-soft); color: var(--warn); }
+  .pill.s-已批准, .pill.s-已加分 { background: var(--good-soft); color: var(--good); }
+  .pill.s-已提交训导处 { background: var(--accent-soft); color: var(--accent-ink); }
+  .pill.s-作废, .pill.s-不给奖励 { background: var(--surface-2); color: var(--faint); }
+  .warnbox { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: 13px; line-height: 1.6; }
+  .warnbox textarea, .warnbox input { width: 100%; margin: 2px 0 8px; color: var(--text); }
+  tr.flag td { background: var(--warn-soft); }
+  tr.flag:hover td { background: var(--warn-soft); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.wrap { white-space: normal; }
+  td { white-space: nowrap; }
+  td:last-child { white-space: normal; }
+  .grid2 { display: grid; grid-template-columns: 110px 1fr 110px 1fr; gap: 6px 10px; align-items: center; max-width: 900px; }
+  .grid2 .full { grid-column: 2 / -1; }
+  .grid2 input[type=text], .grid2 select, .grid2 textarea { width: 100%; }
+  .small { width: 64px; }
+  #tabBody td input[type=text] { width: 100%; min-width: 220px; }
+  input.need { border-color: var(--warn); background: var(--warn-soft); }
+  details.card > summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; }
+  .tiny { width: 46px; text-align: right; }
+  .muted { color: var(--muted); }
+  .bad { color: var(--bad); } .good { color: var(--good); } .warn { color: var(--warn); }
+  .hit { padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+  .hit:last-child { border-bottom: 0; }
+  .hit .comps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .linkbtn { border: 0; background: transparent; padding: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
+  .danger { color: var(--bad); }
+  .award { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: var(--surface); }
+  .award.voided { opacity: .6; }
+  .award h4 { margin: 0 0 6px; font-size: 15px; }
+  .appcard { border-left: 4px solid var(--accent); }
+  .appcard.voided { opacity: .6; }
+  .appcard h3, .appblk h3 { font-size: 16px; }
+  .appblk + .appblk { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
+  .sum { display: flex; gap: 6px; flex-wrap: wrap; }
+  .photo img { max-width: 100%; max-height: 70vh; border: 1px solid var(--line); border-radius: 8px; }
+  .sticky { position: sticky; top: 0; z-index: 2; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } .grid2 .full { grid-column: auto; } }
+  @media (max-width: 700px) { .form { grid-template-columns: 1fr; } }
+  @media print { .appbar, .sitefoot, .noprint { display: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+<script>
+/* 主题切换（70-web-ui.md）：右上角 id="themeBtn" 的按钮 自动 → 亮 → 暗；存 localStorage（读写包 try/catch）。
+   每个项目把 KEY 改成自己的名字，免得同一个网域的系统互相影响 */
+(function () {
+  var KEY = 'cca-awards-theme', NAMES = { '': '🌓 自动', light: '☀ 亮', dark: '🌙 暗' }, NEXT = { '': 'light', light: 'dark', dark: '' };
+  function get() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function label() { var b = document.getElementById('themeBtn'), v = get(); if (b) { b.textContent = NAMES[v] || NAMES['']; b.title = '外观（按一下切换 自动 / 亮 / 暗）'; } }
+  function apply(v) { if (v) document.documentElement.setAttribute('data-theme', v); else document.documentElement.removeAttribute('data-theme'); label(); }
+  apply(get());
+  document.addEventListener('DOMContentLoaded', label);
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('#themeBtn');
+    if (!b) return;
+    var v = NEXT[get()] || '';
+    try { localStorage.setItem(KEY, v); } catch (err) {}
+    apply(v);
+  });
+})();
+</script>

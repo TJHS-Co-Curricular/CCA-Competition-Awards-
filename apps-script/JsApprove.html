@@ -1,0 +1,134 @@
+  /* ==================== 界面 2：主任审批（JsApprove，只放在 ?page=approve） ====================
+     以比赛为单位：定级别 → 全部得奖者自动套用 → 系统算好建议奖励 → 整场批准或退回（必填原因）
+     改个别奖励必填例外原因；对照表没有的组合 = 待主任决定，要逐个填；异常置顶并标示 */
+
+  var V = null;
+
+  function drawQueue() {
+    V = null;
+    $('view').innerHTML = '<div class="card"><div class="row"><h3 style="margin:0">待审批</h3><span class="sp"></span><button id="qr">重新载入</button></div><div id="qq"><p class="hint">载入中…</p></div></div>';
+    on('qr', 'click', drawQueue);
+    call('dirQueue').then(function (d) {
+      $('qq').innerHTML = d.list.length ? '<p class="hint">共 ' + d.list.length + ' 场比赛有待审批的学生。⚠ = 有异常，排在最上面。</p><div class="tbl"><table><thead><tr><th></th><th>比赛</th><th>比赛日期</th><th>级别</th><th class="num">待审批</th><th class="num">学生</th><th>最早送来</th></tr></thead><tbody>' +
+        d.list.map(function (c) {
+          return '<tr' + (c.flagged ? ' class="flag"' : '') + '><td>' + (c.flagged ? '⚠ ' + c.flagged : '') + '</td><td><button class="linkbtn" data-dir="' + esc(c.id) + '">' + esc(c.name) + '</button></td>' +
+            '<td>' + esc(c.date) + '</td><td>' + esc(c.level || '未定') + '</td><td class="num">' + c.pending + '</td><td class="num">' + c.students + '</td><td>' + esc(c.since) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="hint">✔ 没有待审批的记录。</p>';
+      all('[data-dir]', $('qq')).forEach(function (b) { b.addEventListener('click', function () { openDir(b.dataset.dir); }); });
+    }).catch(fail);
+  }
+
+  function openDir(id, level) {
+    if (level === undefined && !leaveOk()) return;
+    S.edits = {};
+    call('dirComp', { compId: id, level: level || '' }).then(function (v) { V = v; drawDir(); }).catch(fail);
+  }
+
+  function rw(x) { return x ? [x.a, x.b, x.c] : ['', '', '']; }
+
+  function drawDir() {
+    var c = V.comp, pend = 0, flagged = 0;
+    V.awards.forEach(function (a) { pend += a.pending; flagged += a.flagged; });
+    $('view').innerHTML = '<div class="card"><div class="row"><button id="dback">‹ 回到待审批</button><span class="sp"></span><button id="drl">重新载入</button></div>' +
+      '<h3>' + esc(c.name) + '</h3><div class="hint">' + esc(c.id) + ' · 比赛日期 ' + esc(c.date) + (c.host ? ' · 主办方 ' + esc(c.host) : '') + (c.yearWhy ? ' · 年份不是今年：' + esc(c.yearWhy) : '') + '</div>' +
+      '<div class="row" style="margin-top:8px"><b>比赛级别</b><select id="dlv"' + (V.fixed ? ' disabled' : '') + '>' + opts(V.levels.concat(V.level && V.levels.indexOf(V.level) < 0 ? [V.level] : []), V.level, '— 请定级别 —') + '</select>' +
+      (V.fixed ? '<span class="hint">已经按「' + esc(c.level) + '」批准过（' + esc(c.levelAt) + '），沿用，不能再改</span>' : '<span class="hint">全部得奖者自动套用同一个级别</span>') +
+      '<input id="dlvWhy" type="text" maxlength="200" style="width:320px" placeholder="不批准的原因（必填）"' + (V.level === '不批准' ? '' : ' hidden') + '></div>' +
+      '<div class="sum">' + pills(V.count) + (flagged ? ' <span class="pill s-草稿">⚠ 异常 ' + flagged + '</span>' : '') + '</div></div>' +
+      V.apps.map(function (x) { var p = x.awards.filter(function (a) { return a.pending; }); return p.length ? drawAppBlock(x, p) : ''; }).join('') +
+      (function (done) { return done.length ? '<details class="card"><summary>已经处理完的奖项（' + done.length + ' 个，' + done.reduce(function (n, a) { return n + a.recs.length; }, 0) + ' 笔）— 按一下展开</summary>' +
+        V.apps.map(function (x) { var d = x.awards.filter(function (a) { return !a.pending; }); return d.length ? drawAppBlock(x, d, true) : ''; }).join('') + '</details>' : ''; })(V.awards.filter(function (a) { return !a.pending; })) +
+      (pend ? '<div class="card"><div class="row"><input id="dbackWhy" type="text" maxlength="200" style="width:360px" placeholder="退回原因（必填）"><button class="danger" id="dret">退回勾选的（没勾 = 全部待审批）</button></div>' +
+        '<div class="row"><button class="main" id="dok"' + (V.level ? '' : ' disabled') + '>整场批准（' + pend + ' 笔）</button><span class="hint" id="dokN">' + (V.level ? '' : '先定比赛级别') + '</span></div></div>' : '<p class="hint">这场比赛没有待审批的学生。</p>');
+    on('dback', 'click', function () { if (leaveOk()) { S.edits = {}; drawQueue(); } });
+    on('drl', 'click', function () { openDir(c.id); });
+    on('dlv', 'change', function () {
+      if (dirty() && !confirm('换级别会重新计算建议奖励，你改过的奖励会清掉。继续？')) { $('dlv').value = V.level; return; }
+      openDir(c.id, $('dlv').value);
+    });
+    all('[data-fin]').forEach(function (inp) { inp.addEventListener('input', function () { inp.classList.add('chg'); S.edits[inp.dataset.fin] = true; needWhy(inp.dataset.fin); }); });
+    all('[data-no]').forEach(function (cb) { cb.addEventListener('change', function () { S.edits[cb.dataset.no] = true; needWhy(cb.dataset.no); }); });
+    all('[data-why]').forEach(function (inp) { inp.addEventListener('input', function () { inp.classList.add('chg'); S.edits[inp.dataset.why + 'w'] = true; }); });
+    bindFileLinks(document, function (t, id) { return $('fb-' + id); });
+    on('dret', 'click', doReturn);
+    on('dok', 'click', doApprove);
+  }
+
+  function findRec(id) { var hit = null; V.awards.forEach(function (a) { a.recs.forEach(function (r) { if (r.id === id) hit = r; }); }); return hit; }
+  function finOf(id) {
+    var v = all('[data-fin="' + id + '"]').map(function (x) { return x.value.trim(); });
+    return v.every(function (x) { return x === ''; }) ? null : { a: +v[0] || 0, b: +v[1] || 0, c: +v[2] || 0 };
+  }
+  function changed(r) { var f = finOf(r.id); if (r.sugPending) return !!f; return !!f && !(f.a === r.sug.a && f.b === r.sug.b && f.c === r.sug.c); }
+  /** 改了奖励 / 不给奖励 / 待主任决定 → 原因格标出来（必填） */
+  function needWhy(id) {
+    var r = findRec(id), w = document.querySelector('[data-why="' + id + '"]'), no = document.querySelector('[data-no="' + id + '"]');
+    if (!r || !w) return;
+    var need = (no && no.checked) || changed(r) || r.sugPending;
+    w.placeholder = need ? '原因（必填）' : '原因（可空）';
+    w.classList.toggle('need', need);
+  }
+
+  /** 一份申请：抬头 + 附件（没交写红字「未交」，只提示不挡）+ 它的奖项 */
+  function drawAppBlock(x, awards, done) {
+    var kinds = x.one ? [['申请表', '申请表']] : [['申请表', '申请表'], ['名单', '团体名单'], ['PPT文件', 'PPT / Canva']];
+    var files = kinds.map(function (k) {
+      if (k[0] === 'PPT文件' && !x.files[k[0]] && x.pptLink) return '<a href="' + esc(x.pptLink) + '" target="_blank" rel="noopener">📎 PPT / Canva 链接</a>';
+      return fileLink('app', x.id, k[0], k[1], x.files[k[0]]);
+    }).join(' · ');
+    return '<div class="' + (done ? 'appblk' : 'card appblk') + '"><h3>' + esc(x.one ? '个人申请 · ' + x.sid + ' ' + x.name + ' ' + x.cls : '联课团体申请 · ' + x.club + ' ' + x.clubName) +
+      ' <span class="hint">' + esc(x.id) + '</span></h3>' +
+      '<div class="hint">接收 ' + esc(x.recvText) + ' · ' + esc(x.recvBy) + ' · 周会颁奖 ' + (x.give ? '是' + (x.meeting ? '（' + esc(x.meeting) + '）' : '') : '否') + ' · PPT ' + (x.ppt ? '是' : '否') + ' · Sites ' + (x.sites ? '是' : '否') + '</div>' +
+      '<div class="row">附件：' + files + '</div><div id="fb-' + esc(x.id) + '"></div>' + awards.map(drawGroup).join('') + '</div>';
+  }
+
+  function drawGroup(a) {
+    return '<div class="award"><h4>' + esc(a.kind) + ' · ' + esc(a.item) + ' · ' + esc(a.rank) + ' <span class="hint">' + esc(a.id) + '</span>' + (a.flagged ? ' <span class="pill s-草稿">⚠ ' + a.flagged + '</span>' : '') + '</h4>' +
+      '<div class="hint">奖状原文：' + esc(a.text) + ' · 奖状 ' + esc(a.cert || 0) + ' · 奖杯 ' + esc(a.cup || 0) + ' · 奖牌 ' + esc(a.medal || 0) + (a.shared ? '（共享）' : '') +
+      ' · ' + fileLink('award', a.id, '照片', '奖状照片', a.photo) + '</div><div id="fb-' + esc(a.id) + '"></div>' +
+      '<div class="tbl"><table><thead><tr><th>退回</th><th>学号</th><th>姓名</th><th>班级</th><th>状态</th><th>建议奖励</th><th>核准（大功 / 小功 / 优点）</th><th>不给</th><th>原因</th><th>异常 / 备注</th></tr></thead><tbody>' +
+      a.recs.map(function (r) {
+        var p = r.status === '待审批', v = p ? rw(r.sug) : rw(r.fin);
+        return '<tr' + (p && r.flags.length ? ' class="flag"' : '') + '><td>' + (p ? '<input type="checkbox" data-ret="' + esc(r.id) + '">' : '') + '</td>' +
+          '<td>' + esc(r.sid) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.cls) + '</td><td>' + pill(r.status) + '</td>' +
+          '<td>' + (p ? (r.sugPending ? '<span class="warn">' + esc(r.sugText) + '</span>' : esc(r.sugText)) : esc(r.sugText)) + '</td>' +
+          '<td>' + (p ? v.map(function (x, i) { return '<input class="tiny" type="number" min="0" max="20" data-fin="' + esc(r.id) + '" data-k="' + i + '" value="' + esc(x) + '" aria-label="' + ['大功', '小功', '优点'][i] + '">'; }).join(' ') : esc(r.finText)) + '</td>' +
+          '<td>' + (p ? '<input type="checkbox" data-no="' + esc(r.id) + '">' : '') + '</td>' +
+          '<td>' + (p ? '<input type="text" maxlength="200" data-why="' + esc(r.id) + '" placeholder="' + (r.sugPending ? '原因（必填）' : '原因（可空）') + '">' : esc(r.why)) + '</td>' +
+          '<td>' + r.flags.map(function (f) { return '<div class="warn">⚠ ' + esc(f) + '</div>'; }).join('') + (r.note && !r.flags.length ? esc(r.note) : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }
+
+  function doReturn() {
+    var why = $('dbackWhy').value.trim(), ids = all('[data-ret]').filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.ret; });
+    if (!why) { msg('err', '退回要写原因'); $('dbackWhy').focus(); return; }
+    var n = ids.length || all('[data-ret]').length;
+    if (!confirm('退回 ' + n + ' 笔给老师？（会变回「草稿」，老师改好保存后再送回来）')) return;
+    $('dret').disabled = true;
+    call('dirReturn', { compId: V.comp.id, token: V.token, ids: ids, why: why }).then(function (r) {
+      if (!r.ok) { $('dret').disabled = false; notSaved(r); return; }
+      S.edits = {}; V = r.view; drawDir(); msg('ok', '✔ 已退回 ' + r.returned + ' 笔');
+    }).catch(function (e) { $('dret').disabled = false; fail(e); });
+  }
+
+  function doApprove() {
+    var level = $('dlv').value, items = [], errs = [];
+    V.awards.forEach(function (a) { a.recs.forEach(function (r) {
+      if (r.status !== '待审批') return;
+      var no = document.querySelector('[data-no="' + r.id + '"]').checked, why = document.querySelector('[data-why="' + r.id + '"]').value.trim(), f = finOf(r.id);
+      if (level !== '不批准' && !no) {
+        if (r.sugPending && !f) errs.push(r.sid + '：' + r.sugText + '，请填奖励');
+        if ((changed(r) || r.sugPending) && !why) errs.push(r.sid + '：奖励和建议不同，必填例外原因');
+      }
+      if (no && !why) errs.push(r.sid + '：不给奖励要写原因');
+      items.push({ id: r.id, fin: changed(r) || r.sugPending ? f : null, why: why, no: no });
+    }); });
+    if (level === '不批准' && !$('dlvWhy').value.trim()) errs.push('选了「不批准」，请写原因');
+    if (errs.length) { msg('err', '还不能批准：\n' + errs.join('\n')); return; }
+    if (!confirm('按「' + level + '」批准这 ' + items.length + ' 笔？批准后学生、项目、名次、奖励就锁住。')) return;
+    $('dok').disabled = true;
+    call('dirApprove', { compId: V.comp.id, level: level, token: V.token, levelWhy: $('dlvWhy').value, items: items }).then(function (r) {
+      if (!r.ok) { $('dok').disabled = false; notSaved(r); return; }
+      S.edits = {}; V = r.view; drawDir(); msg('ok', '✔ 已批准 ' + r.approved + ' 笔' + (r.noReward ? '，不给奖励 ' + r.noReward + ' 笔' : ''));
+    }).catch(function (e) { $('dok').disabled = false; fail(e); });
+  }

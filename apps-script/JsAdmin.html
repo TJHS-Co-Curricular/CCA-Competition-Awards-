@@ -1,0 +1,240 @@
+  /* ==================== 系统设定（JsAdmin，只在 ?page=admin） ====================
+     设置、奖励对照表、名次类别、级别、周会安排、学籍资料、赛事导入、人员名单。
+     不删除：不要的改「停用」；对照表不想给的组合标「待主任决定」。改对照表只影响以后的审批 */
+  var TAB = 'set';
+  var TABS_UI = [['set', '设置'], ['rewards', '奖励对照表'], ['ranks', '名次类别'], ['levels', '级别'], ['meetings', '周会安排'], ['stu', '学籍资料'], ['import', '赛事导入'], ['people', null]];
+  function setTab(t) {
+    if (!leaveOk()) return;
+    S.edits = {}; TAB = t; msg('', '');
+    $('view').innerHTML = '<div class="tabs">' + TABS_UI.map(function (x) { return '<button data-tab="' + x[0] + '"' + (TAB === x[0] ? ' class="on"' : '') + '>' + esc(x[1] || D.peopleTab) + '</button>'; }).join('') +
+      '</div><div id="tabBody"><p class="hint">载入中…</p></div>';
+    all('.tabs button').forEach(function (b) { b.addEventListener('click', function () { setTab(b.dataset.tab); }); });
+    if (t === 'people') loadPeople(); else if (t === 'set') loadSet(); else if (t === 'stu') loadStu(); else if (t === 'import') drawImport(); else loadTab(t);
+  }
+
+  /* ---------- 设置 ---------- */
+  function loadSet() { call('setLoad').then(function (d) { S.set = d; S.edits = {}; drawSet(); }).catch(fail); }
+  function drawSet() {
+    var d = S.set;
+    $('tabBody').innerHTML = '<div class="card"><h3>设置</h3><div class="form">' + d.order.map(function (k) {
+      return '<label>' + esc(k) + '</label><input data-k="' + esc(k) + '" data-old="' + esc(d.settings[k]) + '" value="' + esc(d.settings[k]) + '">' +
+        (d.notes[k] ? '<span></span><span class="hint">' + esc(d.notes[k]) + '</span>' : '');
+    }).join('') + '</div><div class="row"><button class="main" id="setSave" disabled>保存</button><span class="hint" id="setN"></span></div></div>' +
+      '<div class="card"><h3>附件文件夹</h3><p class="' + (d.folder.ok ? 'good' : 'bad') + '">' + esc(d.folder.text) + '</p>' +
+      (d.settings['附件文件夹'] ? '' : '<button id="mkFolder">建立附件文件夹</button>') +
+      '<p class="hint">奖状照片、申请表、名单、PPT 含学生资料：文件夹放在系统账号的云端硬盘，不要分享（尤其不要设成「知道链接的人可看」）。老师经过网页看附件，不需要文件夹的权限。</p></div>';
+    all('#tabBody input[data-k]').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        if (inp.value === inp.dataset.old) delete S.edits[inp.dataset.k]; else S.edits[inp.dataset.k] = inp.value;
+        inp.classList.toggle('chg', S.edits.hasOwnProperty(inp.dataset.k));
+        $('setSave').disabled = !dirty(); $('setN').textContent = dirty() ? Object.keys(S.edits).length + ' 项改了还没保存' : '';
+      });
+    });
+    on('setSave', 'click', function () {
+      var st = {}; all('#tabBody input[data-k]').forEach(function (inp) { st[inp.dataset.k] = inp.value; });
+      $('setSave').disabled = true;
+      call('setSave', { settings: st }).then(function (r) {
+        if (!r.ok) { $('setSave').disabled = false; notSaved(r); return; }
+        S.set = r.data; S.edits = {}; drawSet(); msg('ok', '✔ 已保存 ' + r.saved + ' 项');
+      }).catch(function (e) { $('setSave').disabled = false; fail(e); });
+    });
+    on('mkFolder', 'click', function () {
+      $('mkFolder').disabled = true;
+      call('fileFolderCreate').then(function (r) { if (!r.ok) { notSaved(r); return; } msg('ok', '✔ 已建立附件文件夹'); loadSet(); }).catch(fail);
+    });
+  }
+
+  /* ---------- 同一个表格编辑器：奖励对照表、名次类别、级别、周会安排 ---------- */
+  var TT = null;
+  var TAB_NOTE = {
+    rewards: '级别 × 名次 → 奖励。按比赛年份用「生效年份 ≤ 比赛年份」里最新的一版。要换新规则：新增一组新的生效年份（旧的留着）。不想给的组合不用删，标「待主任决定」。对照表没有的组合，审批时由主任逐个决定。改了只影响以后的审批，已批准的奖励不变。',
+    ranks: '老师登记奖项时的下拉选项。名称建立后不能改；不用的改「停用」。',
+    levels: '主任审批时的下拉选项。「不批准」= 整场不给奖励（要写原因）。名称建立后不能改；不用的改「停用」。',
+    meetings: '安排周会颁奖。日期、开始 / 截止提交是周会颁奖名单用的（第三阶段）。'
+  };
+  function loadTab(kind) { call('tabLoad', kind).then(function (d) { TT = d; S.edits = {}; drawTab(); }).catch(fail); }
+  function cellInput(k, v, attr) {
+    if (k === '状态') return '<select ' + attr + '>' + opts(['使用中', '停用'], v || '使用中') + '</select>';
+    if (k === '待主任决定') return '<select ' + attr + '>' + opts([{ v: '', t: '否' }, { v: '是', t: '是' }], v) + '</select>';
+    if (TT.opts[k]) return '<select ' + attr + '>' + opts(TT.opts[k], v, '— 请选 —') + '</select>';
+    if (/日期|提交/.test(k)) return '<input type="date" ' + attr + ' value="' + esc(v) + '">';
+    if (/大功|小功|优点|排序/.test(k)) return '<input type="number" min="0" class="tiny" ' + attr + ' value="' + esc(v) + '">';
+    if (k === '生效年份') return '<input type="text" class="small" maxlength="4" ' + attr + ' value="' + esc(v) + '">';
+    return '<input type="text" ' + attr + ' value="' + esc(v) + '">';
+  }
+  function drawTab() {
+    var d = TT, cols = d.key.concat(d.edit);
+    $('tabBody').innerHTML = '<div class="card"><p class="hint">' + esc(TAB_NOTE[d.kind] || '') + '</p><div class="tbl"><table><thead><tr>' + cols.map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      d.rows.map(function (r, i) {
+        return '<tr>' + d.key.map(function (k) { return '<td>' + esc(r.vals[k]) + '</td>'; }).join('') +
+          d.edit.map(function (k) { return '<td>' + cellInput(k, r.vals[k], 'data-r="' + i + '" data-c="' + esc(k) + '" data-old="' + esc(r.vals[k]) + '"') + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody><tbody id="tAdds"></tbody></table></div>' +
+      '<div class="row"><button id="tMore">＋ 新增一行</button>' + (d.kind === 'rewards' ? '<button id="tCopy">＋ 复制最新一版成新的生效年份</button>' : '') + '</div>' +
+      '<div class="row"><button class="main" id="tSave" disabled>保存</button><span class="hint" id="tN"></span></div></div>';
+    var nAdd = 0;
+    var mark = function () { $('tSave').disabled = !dirty(); $('tN').textContent = dirty() ? Object.keys(S.edits).length + ' 项改了还没保存' : ''; };
+    var bind = function (el) {
+      var ch = function () {
+        var k = el.dataset.a !== undefined ? 'a' + el.dataset.a + el.dataset.c : el.dataset.r + '|' + el.dataset.c;
+        if (el.dataset.a === undefined && el.value === el.dataset.old) delete S.edits[k]; else S.edits[k] = true;
+        el.classList.toggle('chg', !!S.edits[k]); mark();
+      };
+      el.addEventListener('input', ch); el.addEventListener('change', ch);
+    };
+    all('#tabBody [data-r]').forEach(bind);
+    var addRow = function (vals) {
+      var i = nAdd++, tr = document.createElement('tr'); vals = vals || {};
+      tr.innerHTML = cols.map(function (k) { return '<td>' + (d.auto && d.key.indexOf(k) >= 0 ? '<span class="hint">自动</span>' : cellInput(k, vals[k] || '', 'data-a="' + i + '" data-c="' + esc(k) + '"')) + '</td>'; }).join('');
+      $('tAdds').appendChild(tr);
+      all('[data-a]', tr).forEach(function (el) { bind(el); if (el.value) { S.edits['a' + i + el.dataset.c] = true; el.classList.add('chg'); } });
+      mark();
+    };
+    on('tMore', 'click', function () { addRow(); });
+    on('tCopy', 'click', function () {
+      var top = d.rows.reduce(function (m, r) { return r.vals['生效年份'] > m ? r.vals['生效年份'] : m; }, '');
+      var y = String((+top || +D.thisYear) + 1);
+      d.rows.filter(function (r) { return r.vals['生效年份'] === top; }).forEach(function (r) { var v = Object.assign({}, r.vals); v['生效年份'] = y; v['来源'] = ''; addRow(v); });
+      msg('info', '已复制 ' + top + ' 年那一版，改成 ' + y + ' 年生效。请改好奖励、填「来源」（谁定的、日期）再保存。');
+    });
+    on('tSave', 'click', function () {
+      var edits = d.rows.map(function (r, i) {
+        var vals = {}, ch = false;
+        d.edit.forEach(function (k) { var el = document.querySelector('[data-r="' + i + '"][data-c="' + k + '"]'); vals[k] = el.value; if (el.value !== el.dataset.old) ch = true; });
+        return ch ? { key: r.key, token: r.token, vals: vals } : null;
+      }).filter(Boolean);
+      var adds = [];
+      for (var i = 0; i < nAdd; i++) {
+        var vals = {}, any = false;
+        all('[data-a="' + i + '"]').forEach(function (el) { vals[el.dataset.c] = el.value; if (el.value.trim() && el.dataset.c !== '状态' && el.dataset.c !== '待主任决定') any = true; });
+        if (any) adds.push(vals);
+      }
+      $('tSave').disabled = true;
+      call('tabSave', { kind: d.kind, edits: edits, adds: adds }).then(function (r) {
+        if (!r.ok) { $('tSave').disabled = false; notSaved(r); return; }
+        TT = r.data; S.edits = {}; drawTab(); msg('ok', '✔ 已保存 ' + r.saved + ' 项');
+      }).catch(function (e) { $('tSave').disabled = false; fail(e); });
+    });
+  }
+
+  /* ---------- 学籍资料：从应用中心拉取 ---------- */
+  function loadStu() { call('stuInfo').then(drawStu).catch(fail); }
+  function drawStu(d) {
+    $('tabBody').innerHTML = '<div class="card"><h3>学籍资料</h3><p class="hint">从「联课处应用中心」的学生资料抄一份到这里。应用中心更新后，打开网页时最多 5 分钟会自动重新抄；急的话按「立即更新」。' +
+      '登记时姓名和班级存成固定值，之后升班、改名不影响旧记录。</p>' +
+      (d.on ? '' : '<p class="bad">还没接上应用中心：请系统账号在「设置」填「统一权限试算表」。</p>') +
+      (d.err ? '<p class="bad">上次读不到：' + esc(d.err) + '（照用上一次抄的）</p>' : '') +
+      '<p>上次更新：' + esc(d.at || '还没有') + '</p>' +
+      (d.years.length ? '<table style="width:auto"><thead><tr><th>年份</th><th class="num">学生</th></tr></thead><tbody>' + d.years.map(function (y) { return '<tr><td>' + esc(y.year) + '</td><td class="num">' + y.n + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="hint">还没有学籍资料。</p>') +
+      '<div class="row"><button class="main" id="stuGo"' + (d.on ? '' : ' disabled') + '>立即更新</button></div></div>';
+    on('stuGo', 'click', function () {
+      $('stuGo').disabled = true;
+      call('stuSyncNow').then(function (r) {
+        drawStu(r.data);
+        if (!r.ok) notSaved(r); else msg('ok', '✔ 已更新：' + r.rows + ' 人次' + (r.changed ? '' : '（和上次一样）'));
+      }).catch(function (e) { $('stuGo').disabled = false; fail(e); });
+    });
+  }
+
+  /* ---------- 赛事导入：相似名称列出来给维护者确认，不自动合并 ---------- */
+  function drawImport() {
+    $('tabBody').innerHTML = '<div class="card"><h3>导入整理后的赛事名称</h3><p class="hint">从 Excel 复制贴上，每行一个赛事：中文名 [Tab] 英文名 [Tab] 别名 [Tab] 类型（后面三栏可空）。不要写年份和届数。<br>' +
+      '名字一样的不会导入；相似的会列出来，你打勾确认「是不同的赛事」才导入（不会自动合并）。</p>' +
+      '<textarea id="imT" rows="10" style="width:100%"></textarea><div class="row"><button id="imP">预览</button></div><div id="imR"></div></div>';
+    on('imP', 'click', function () {
+      call('evtImportPlan', $('imT').value).then(function (r) {
+        if (!r.ok) { notSaved(r); return; }
+        var good = r.rows.filter(function (x) { return !x.errors.length && !x.like.length; }).length, like = r.rows.filter(function (x) { return !x.errors.length && x.like.length; }).length;
+        $('imR').innerHTML = '<p class="hint">共 ' + r.rows.length + ' 行：可以直接导入 ' + good + '，相似要确认 ' + like + '，有问题不导入 ' + (r.rows.length - good - like) + '。</p>' +
+          '<div class="tbl"><table><thead><tr><th>行</th><th>中文名</th><th>英文名</th><th>别名</th><th>类型</th><th>结果</th></tr></thead><tbody>' + r.rows.map(function (x) {
+            var res = x.errors.length ? '<span class="bad">✘ ' + esc(x.errors.join('；')) + '</span>' : x.like.length ? '<label class="warn"><input type="checkbox" data-cf="' + x.n + '"> 确认是不同的赛事（' + esc(x.like.join('；')) + '）</label>' : '<span class="good">✔ 可导入</span>';
+            return '<tr' + (x.like.length && !x.errors.length ? ' class="flag"' : '') + '><td class="num">' + x.n + '</td><td>' + esc(x.zh) + '</td><td>' + esc(x.en) + '</td><td>' + esc(x.alias) + '</td><td>' + esc(x.type) + '</td><td>' + res + '</td></tr>';
+          }).join('') + '</tbody></table></div><div class="row"><button class="main" id="imGo">导入</button></div>';
+        on('imGo', 'click', function () {
+          var cf = all('[data-cf]').filter(function (x) { return x.checked; }).map(function (x) { return +x.dataset.cf; });
+          $('imGo').disabled = true;
+          call('evtImport', { text: $('imT').value, confirm: cf }).then(function (r2) {
+            if (!r2.ok) { $('imGo').disabled = false; notSaved(r2); return; }
+            msg('ok', '✔ 已导入 ' + r2.saved + ' 个赛事' + (r2.skipped ? '，' + r2.skipped + ' 行没有导入' : ''));
+            $('imR').innerHTML = ''; $('imT').value = '';
+          }).catch(function (e) { $('imGo').disabled = false; fail(e); });
+        });
+      }).catch(fail);
+    });
+  }
+
+  /* 管理员名单 / 人员名单（lang-apps-script.md 第 8、9 节）：全部以邮箱为准，姓名从通讯录自动取，查不到才手填；
+     不删除，不要的人改「停用」；不能把自己改成不是管理员 */
+  var PP = null;
+  function loadPeople() { call('setPeople').then(function (d) { PP = d; S.edits = {}; drawPeople(); }).catch(fail); }
+  function drawPeople() {
+    var d = PP, all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+    if (d.central) {
+      $('tabBody').innerHTML = '<div class="card"><h3>' + esc(d.title) + '</h3><div class="msg info">本系统已接上统一权限。要加人、减人、改角色，请到「联课处应用中心 › 系统设定 › 权限」，改了最多 1 分钟后生效。\n系统账号 ' + esc(d.owner) + ' 固定是管理员。</div></div>';
+      return;
+    }
+    var roleOpts = function (cur, list) { return list.map(function (r) { return '<option' + (r === cur ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join(''); };
+    var addRoles = d.roles.filter(function (r) { return r !== '停用'; });
+    var on = d.list.filter(function (x) { return x.role !== '停用'; }).length + (d.owner ? 1 : 0);
+    $('tabBody').innerHTML = '<div class="card"><h3>' + esc(d.title) + '（' + on + ' 位）</h3>' +
+      '<p class="hint">全部以学校邮箱为准：姓名从学校通讯录自动取，通讯录查不到的人才要手填。不要的人改「停用」（不会删除，之后可以改回）；不能把你自己改成不是管理员。改完对方重新整理网页就生效。</p>' +
+      '<div class="tbl"><table><thead><tr><th>邮箱</th><th>姓名</th><th>角色</th><th>备注</th><th>更新时间</th></tr></thead><tbody>' +
+      (d.owner ? '<tr><td>' + esc(d.owner) + '</td><td>' + esc(d.ownerName) + '</td><td>管理员</td><td>试算表拥有者（系统账号），固定是管理员</td><td></td></tr>' : '') +
+      d.list.map(function (x, i) {
+        var me = x.email === d.me;
+        return '<tr' + (x.role === '停用' ? ' class="off"' : '') + '><td>' + esc(x.email) + (me ? ' <span class="tag">你</span>' : '') + '</td>' +
+          '<td>' + (x.dir ? esc(x.name) : '<input data-pf="name" data-i="' + i + '" value="' + esc(x.name) + '" maxlength="50" placeholder="通讯录查不到，请手填">') + '</td>' +
+          '<td><select data-pf="role" data-i="' + i + '"' + (me ? ' disabled title="不能把自己改成不是管理员"' : '') + '>' + roleOpts(x.role, d.roles) + '</select></td>' +
+          '<td><input data-pf="note" data-i="' + i + '" value="' + esc(x.note) + '" maxlength="100"></td><td>' + esc(x.at) + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div><h3 style="margin-top:14px">新增</h3><p class="hint">只填学校邮箱，姓名会自动从通讯录带出来。</p><div id="pAdds"></div><div class="row"><button id="pMore">＋ 再加一位</button></div>' +
+      '<div class="row"><button class="main" id="pSave" disabled>保存</button><span class="hint" id="pN"></span></div></div>';
+    var nAdd = 0;
+    var mark = function () { $('pSave').disabled = !dirty(); $('pN').textContent = dirty() ? '有改过还没保存' : ''; };
+    var track = function (inp, k) { if (inp.value.trim()) S.edits[k] = true; else delete S.edits[k]; inp.classList.toggle('chg', !!S.edits[k]); mark(); };
+    var addRow = function () {
+      var i = nAdd++, div = document.createElement('div');
+      div.className = 'row';
+      div.innerHTML = '<input data-pa="email" data-i="' + i + '" placeholder="学校邮箱" style="width:260px"><span class="hint" data-pa="show" data-i="' + i + '"></span>' +
+        '<input data-pa="name" data-i="' + i + '" maxlength="50" placeholder="通讯录查不到，请手填姓名" hidden>' +
+        (addRoles.length > 1 ? '<select data-pa="role" data-i="' + i + '">' + roleOpts(addRoles[addRoles.length - 1], addRoles) + '</select>' : '') +
+        '<input data-pa="note" data-i="' + i + '" placeholder="备注（可空白）" maxlength="100">';
+      $('pAdds').appendChild(div);
+      var q = function (f) { return div.querySelector('[data-pa="' + f + '"]'); };
+      Array.prototype.forEach.call(div.querySelectorAll('input'), function (inp) { inp.addEventListener('input', function () { track(inp, 'add' + i + inp.dataset.pa); }); });
+      q('email').addEventListener('change', function () {
+        var em = q('email').value.trim();
+        q('show').textContent = em ? '查通讯录…' : ''; q('name').hidden = true;
+        if (!em) return;
+        call('setPeopleLookup', em).then(function (r) {
+          if (q('email').value.trim() !== em) return;
+          if (!r.ok) { q('show').textContent = '邮箱格式不对'; return; }
+          q('show').textContent = r.name ? '✔ ' + r.name : '通讯录查不到';
+          q('name').hidden = !!r.name; if (r.name) { q('name').value = ''; track(q('name'), 'add' + i + 'name'); }
+        }).catch(function () { q('show').textContent = ''; q('name').hidden = false; });
+      });
+    };
+    addRow();
+    $('pMore').addEventListener('click', addRow);
+    all('#tabBody [data-pf]').forEach(function (inp) {
+      var x = d.list[+inp.dataset.i], k = x.email + '|' + inp.dataset.pf, old = x[inp.dataset.pf];
+      var ch = function () { if (inp.value === old) delete S.edits[k]; else S.edits[k] = true; inp.classList.toggle('chg', !!S.edits[k]); mark(); };
+      inp.addEventListener('input', ch); inp.addEventListener('change', ch);
+    });
+    $('pSave').addEventListener('click', function () {
+      var val = function (attr, f, i) { var el = document.querySelector('[' + attr + '="' + f + '"][data-i="' + i + '"]'); return el ? el.value : ''; };
+      var edits = d.list.map(function (x, i) { return { email: x.email, name: x.dir ? x.name : val('data-pf', 'name', i), role: val('data-pf', 'role', i), note: val('data-pf', 'note', i), old: { name: x.name, role: x.role, note: x.note } }; })
+        .filter(function (e) { return e.name !== e.old.name || e.role !== e.old.role || e.note !== e.old.note; });
+      var adds = [];
+      for (var i = 0; i < nAdd; i++) {
+        var a = { email: val('data-pa', 'email', i), name: val('data-pa', 'name', i), role: val('data-pa', 'role', i) || addRoles[0], note: val('data-pa', 'note', i) };
+        if (a.email.trim() || a.name.trim() || a.note.trim()) adds.push(a);
+      }
+      var off = edits.filter(function (e) { return e.role === '停用' && e.old.role !== '停用'; });
+      if (off.length && !confirm('停用这些人？\n' + off.map(function (e) { return e.email; }).join('\n') + '\n（停用后打不开需要登记的页面）')) return;
+      $('pSave').disabled = true;
+      call('setPeopleSave', { edits: edits, adds: adds }).then(function (r) {
+        if (!r.ok) { $('pSave').disabled = false; msg('err', '没有保存（全部都没写进去）：\n' + r.errors.join('\n')); return; }
+        PP = r.data; S.edits = {}; drawPeople(); msg('ok', '✔ 已保存 ' + r.saved + ' 项');
+      }).catch(function (e) { $('pSave').disabled = false; fail(e); });
+    });
+  }
