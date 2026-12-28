@@ -55,6 +55,7 @@ async function shot(browser, name, user, page, dark, width, act) {
     res.push(await shot(browser, '3b-app-form' + s, T, '', dark, 1280, async p => {
       await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(500); await p.click('#addP'); await p.selectOption('#pk', '联课团体'); await p.waitForTimeout(200);
     }));
+    res.push(await shot(browser, '1b-comp-form' + s, T, '', dark, 1280, async p => { await p.click('[data-newc]'); await p.waitForTimeout(300); }));
     res.push(await shot(browser, '4-list' + s, T, 'list', dark, 1280));
     res.push(await shot(browser, '5-queue' + s, B, 'approve', dark, 1280));
     res.push(await shot(browser, '6-approve' + s, B, 'approve', dark, 1280, click('[data-dir]')));

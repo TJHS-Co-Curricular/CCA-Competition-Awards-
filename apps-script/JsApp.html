@@ -65,11 +65,11 @@
     var e = SR.list[i], box = $('nc' + i);
     all('[id^="nc"]', $('hits')).forEach(function (x) { if (x !== box) x.innerHTML = ''; });
     box.innerHTML = '<div class="award"><h4>登记「' + esc(e.zh) + '」新的一届</h4><div class="grid2">' +
-      '<label>年份</label><input id="cy" type="text" class="small" maxlength="4" value="' + esc(e.suggest.year) + '">' +
+      '<label>年份 *</label><input id="cy" type="text" class="small" maxlength="4" value="' + esc(e.suggest.year) + '">' +
       '<label>届数</label><span><input id="cs" type="text" class="small" maxlength="3" value="' + esc(e.suggest.session) + '"> <span class="hint">' + (e.suggest.session ? '建议 = 上一届 + 1，可以改或留空' : '可留空') + '</span></span>' +
-      '<label>比赛日期</label><input id="cd" type="date">' +
-      '<label>主办方</label><input id="ch" type="text" maxlength="150" class="full" placeholder="照申请表填">' +
-      '<label>全名</label><b id="cn"></b></div><div id="cEx"></div>' +
+      '<label>比赛日期 *</label><span class="full"><input id="cd" type="date"></span>' +
+      '<label>主办方 *</label><input id="ch" type="text" maxlength="150" class="full" placeholder="照申请表填">' +
+      '<label>全名</label><b id="cn" class="full"></b></div><p class="hint">* = 必填</p><div id="cEx"></div>' +
       '<div class="row"><button class="main" id="cSave">建立这一届</button></div></div>';
     var name = function () { $('cn').textContent = $('cy').value.trim() + '年' + ($('cs').value.trim() ? '第' + $('cs').value.trim() + '届' : '') + e.zh; };
     ['cy', 'cs'].forEach(function (id) { on(id, 'input', name); }); name();
