@@ -343,6 +343,14 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('编辑赛事：改中文名 → 每一届比赛的全名跟着改，有修改记录', r.ok && r.renamed === 2 && ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === C1)['全名'] === Y + '年第12届全国测试数学比赛（新名）' && ss.getSheetByName('修改记录').rows().some(x => x[2] === '比赛全名跟着改'), r);
   eh = as(T, () => ctx.evtSearch('全国测试数学比赛（新名）')).list.find(x => x.id === E1);
   ok('编辑赛事：改回原名', upd({ zh: '全国测试数学比赛', explain: { similar: '改回' } }).ok && ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === C1)['全名'] === Y + '年第12届全国测试数学比赛');
+  // 作废赛事（= 删除，不真的删）
+  const EX = as(T, () => ctx.evtCreate({ zh: '测试登记错的赛事' })).id;
+  const CX = as(T, () => ctx.compCreate({ eventId: EX, host: '测试', year: Y, session: '', date: Y + '-05-01' })).id;
+  let ex = as(T, () => ctx.evtSearch('测试登记错的赛事')).list.find(x => x.id === EX);
+  ok('作废赛事：要写原因', !as(T, () => ctx.evtVoid({ id: EX, token: ex.token, why: '' })).ok);
+  r = as(T, () => ctx.evtVoid({ id: EX, token: ex.token, why: '登记错' }));
+  ok('作废赛事：标「作废」不删除；搜索不到；它的比赛（没有学生）不再列在记录页', r.ok && ctx.tbl_(ss, 'events').list.find(x => x['赛事ID'] === EX)['状态'] === '作废' && !as(T, () => ctx.evtSearch('测试登记错的赛事')).list.some(x => x.id === EX) && !as(T, () => ctx.compList({})).list.some(c => c.id === CX), r);
+  ok('作废赛事：同名可以重新新增', as(T, () => ctx.evtCreate({ zh: '测试登记错的赛事' })).ok);
   throws('编辑赛事：训导处不能改', () => as(DIS, () => ctx.evtUpdate({ id: E1 })), /只有联课处老师、主任/);
 
   // ---- 申请（一张申请表：个人 / 联课团体）----
@@ -507,6 +515,30 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('作废：标「作废」不删除；全部作废 → 奖项也作废', r.ok && recs().filter(x => x['奖项ID'] === wa.id).length === 2 && recs().filter(x => x['奖项ID'] === wa.id).every(x => x['状态'] === '作废') && awards().find(a => a['奖项ID'] === wa.id)['状态'] === '作废', r);
   ok('作废：作废的不算重复，可以重新登记', save(T, { f: F({ '组别项目': '作废测试' }), ids: 'A10020' }).ok);
 
+  ok('作废赛事：已经有得奖学生的不能作废', /不能作废/.test((as(T, () => ctx.evtVoid({ id: E1, token: as(T, () => ctx.evtSearch('测试数学比赛')).list.find(x => x.id === E1).token, why: 'x' })).errors || []).join()));
+  // 一页登记：申请 + 赛事 + 这一届 + 奖项一次保存，整批写或整批不写
+  const nEv = () => ctx.tbl_(ss, 'events').list.length, nRec = () => recs().length, nApp = () => apps().length;
+  const QA = (o) => Object.assign({ app: { '申请类型': '联课团体', '学会代码': 'A01', '接收日期': Y + '-06-01' }, event: { zh: '测试一页登记赛事', en: 'Test One Page' },
+    comp: { year: Y, session: '1', date: Y + '-05-20', host: '测试主办' },
+    awards: [{ f: F({ '个人团体': '团体', '组别项目': '合唱', '名次类别': '第1名', '奖状原文': '冠军' }), ids: 'A10040 A10041' }, { f: F({ '个人团体': '个人', '组别项目': '独唱', '名次类别': '第2名', '奖状原文': '亚军' }), ids: 'A10042' }] }, o);
+  let before = [nEv(), nRec(), nApp()];
+  r = as(T, () => ctx.quickSave(QA({ awards: [{ f: F({ '个人团体': '团体', '组别项目': '合唱' }), ids: 'A10040 A99999' }] })));
+  ok('一页登记：有一项不对（学号不存在）→ 全部不写（赛事、比赛、申请都没有）', !r.ok && /奖项 1：学号 A99999 不存在/.test(r.errors.join()) && nEv() === before[0] && nRec() === before[1] && nApp() === before[2], r);
+  r = as(T, () => ctx.quickSave(QA({ awards: [{ f: F({ '个人团体': '团体', '组别项目': '合唱' }), ids: 'A10040' }, { f: F({ '个人团体': '团体', '组别项目': ' 合唱 ' }), ids: 'A10040' }] })));
+  ok('一页登记：同一次的两个奖项也互相比对重复', !r.ok && /奖项 2：.*不能重复/.test(r.errors.join()), r);
+  r = as(T, () => ctx.quickSave(QA({ comp: { year: Y0, session: '1', date: Y0 + '-05-20', host: '测试主办' } })));
+  ok('一页登记：警告用前缀分开（比赛年份 → comp:year）', !r.ok && r.missing.some(w => w.key === 'comp:year'), r);
+  r = as(T, () => ctx.quickSave(QA()));
+  const qa = r.ok && apps().find(x => x['申请ID'] === r.appId);
+  ok('一页登记：新赛事 + 新的一届 + 申请 + 两个奖项一次存好，学生待审批', r.ok && r.added === 3 && nEv() === before[0] + 1 && qa['比赛ID'] === r.compId &&
+    recs().filter(x => x['比赛ID'] === r.compId).length === 3 && recs().filter(x => x['比赛ID'] === r.compId).every(x => x['状态'] === '待审批') &&
+    ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === r.compId)['全名'] === Y + '年第1届测试一页登记赛事', r);
+  r = as(T, () => ctx.quickSave(QA({ app: { '申请类型': '个人', '学号': 'A10043', '接收日期': Y + '-06-02' }, event: { id: E1 }, comp: { id: C2 },
+    awards: [{ f: F({ '组别项目': '一页个人', '名次类别': '第3名', '奖状原文': '季军' }) }, { f: F({ '组别项目': '一页个人二', '名次类别': '第1名' }) }] })));
+  ok('一页登记：选现有赛事和那一届；个人申请两个奖，学生自动 = 申请的学生', r.ok && r.compId === C2 && recs().filter(x => x['比赛ID'] === C2 && x['学号'] === 'A10043').length === 2, r);
+  ok('一页登记：选的那一届不属于选的赛事 → 挡下', !as(T, () => ctx.quickSave(QA({ event: { id: EX }, comp: { id: C2 } }))).ok);
+  throws('一页登记：训导处不能用', () => as(DIS, () => ctx.quickSave(QA())), /只有联课处老师、主任/);
+
   // 作废整份申请（还没批准的）
   const P3 = appSave(T, { compId: C1, f: AP({ '学会代码': 'B02' }) }).appId;
   r = save(T, { appId: P3, f: F({ '个人团体': '团体', '组别项目': '整份作废测试' }), ids: 'A10065 A10066' });
@@ -539,7 +571,7 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('附件：文件夹被分享给「知道链接的人」→ 系统设定页警告', /知道链接的人/.test(as(ADM, () => ctx.setLoad()).folder.text));
   ctx.__perms = [];
   v = as(B, () => ctx.dirComp({ compId: C2 }));
-  ok('主任：审批页按申请分组，附件没交的列出来（不挡、不算异常）', v.apps.length === 1 && v.apps[0].missing.join() === '申请表' && v.apps[0].flagged === 0 && v.apps[0].awards.length === 1);
+  ok('主任：审批页按申请分组，附件没交的列出来（不挡、不算异常）', (x => x && x.missing.join() === '申请表' && x.flagged === 0 && x.awards.length === 1)(v.apps.find(x => x.id === P2.appId)) && v.apps.length === 2);
 
   // 名次类别 / 级别 / 周会
   let tl = as(ADM, () => ctx.tabLoad('ranks'));

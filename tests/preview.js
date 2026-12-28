@@ -56,10 +56,20 @@ async function shot(browser, name, user, page, dark, width, act) {
       await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(500); await p.click('#addP'); await p.selectOption('#pk', '联课团体'); await p.waitForTimeout(200);
     }));
     res.push(await shot(browser, '1b-comp-form' + s, T, '', dark, 1280, async p => { await p.click('[data-newc]'); await p.waitForTimeout(300); }));
-    res.push(await shot(browser, '0a-wizard-1' + s, T, '', dark, 1280, async p => { await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '个人'); await p.fill('#psid', 'A10005'); await p.press('#psid', 'Tab'); await p.waitForTimeout(400); }));
-    res.push(await shot(browser, '0b-wizard-2' + s, T, '', dark, 1280, async p => { await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '个人'); await p.fill('#psid', 'A10005'); await p.press('#psid', 'Tab'); await p.waitForTimeout(400); await p.click('#wNext'); await p.waitForTimeout(500); }));
-    res.push(await shot(browser, '0c-wizard-3' + s, T, '', dark, 1280, async p => { await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '个人'); await p.fill('#psid', 'A10005'); await p.press('#psid', 'Tab'); await p.waitForTimeout(400); await p.click('#wNext'); await p.waitForTimeout(500); await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(600); }));
-    res.push(await shot(browser, '1c-evt-edit' + s, T, '', dark, 1280, async p => { await p.click('[data-edite]'); await p.waitForTimeout(300); }));
+    res.push(await shot(browser, '0a-quick' + s, T, '', dark, 1280, async p => {
+      await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '联课团体'); await p.selectOption('#pclub', 'A01');
+      await p.fill('#qq', '测试数学'); await p.click('#qqGo'); await p.waitForTimeout(400); await p.click('[data-qev="0"]'); await p.waitForTimeout(200);
+      await p.selectOption('#qc', 'new'); await p.fill('#qd', '2026-09-01'); await p.fill('#qh', '测试主办');
+      await p.selectOption('[data-qk="0"] [data-f="名次类别"]', '第1名'); await p.fill('[data-qk="0"] [data-f="组别项目"]', '合唱'); await p.fill('[data-qk="0"] [data-f="奖状原文"]', '冠军');
+      await p.fill('[data-qk="0"] [data-ids]', 'A10044 A10045 A99999'); await p.click('[data-qk="0"] [data-qchk]'); await p.waitForTimeout(400); await p.click('#qMore');
+    }));
+    res.push(await shot(browser, '0b-quick-saved' + s, T, '', dark, 1280, async p => {
+      await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '个人'); await p.fill('#psid', 'A1004' + (dark ? '7' : '6')); await p.press('#psid', 'Tab');
+      await p.fill('#qq', '测试数学'); await p.click('#qqGo'); await p.waitForTimeout(400); await p.click('[data-qev="0"]'); await p.waitForTimeout(200);
+      await p.selectOption('#qc', { index: 1 });
+      await p.selectOption('[data-qk="0"] [data-f="名次类别"]', '第2名'); await p.fill('[data-qk="0"] [data-f="组别项目"]', '一页测试' + s); await p.fill('[data-qk="0"] [data-f="奖状原文"]', '亚军');
+      await p.click('#qSave'); await p.waitForTimeout(800);
+    }));
     res.push(await shot(browser, '4-list' + s, T, 'list', dark, 1280));
     res.push(await shot(browser, '5-queue' + s, B, 'approve', dark, 1280));
     res.push(await shot(browser, '6-approve' + s, B, 'approve', dark, 1280, click('[data-dir]')));
