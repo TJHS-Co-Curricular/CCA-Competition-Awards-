@@ -99,10 +99,11 @@ function fileGet(p) {
   return { ok: true, mime: meta.mimeType, name: meta.name, url: 'data:' + meta.mimeType + ';base64,' + Utilities.base64Encode(res.getContent()) };
 }
 
-/** 系统设定：建立附件文件夹（在系统账号的云端硬盘，不分享），把 ID 填进设定 */
+/** 系统设定：建立附件文件夹（只有系统账号；在系统账号的云端硬盘，不分享），把 ID 填进设定 */
 function fileFolderCreate() {
   var who = requireAdmin_();
   var ss = ssActive_();
+  if (who.email !== ownerEmail_(ss)) return { ok: false, errors: ['只有系统账号（试算表拥有者）可以建立附件文件夹'] };
   if (folderIdIn_(readSettings_(ss)[FILE_SET])) return { ok: false, errors: ['已经有附件文件夹了。要换的话先把设定清空再按'] };
   var f = Drive.Files.create({ name: APP_NAME + ' · 附件（不要分享）', mimeType: 'application/vnd.google-apps.folder' }, null, { fields: 'id', supportsAllDrives: true });
   return withLock_(function () {

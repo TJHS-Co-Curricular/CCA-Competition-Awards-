@@ -211,6 +211,29 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('锁：分页都受保护（老师不能直接改）', ss.getSheets().every(s => s.prot));
 }
 
+/* ===== 3b. 设定页：别人刚改过、只有系统账号能改、提示字（维护者定 2026-12-31） ===== */
+{
+  const BOSS = 'boss@test.tjhs', K = '同一场比赛奖励上限', FAV = '网页图示', ICON = 'https://raw.githubusercontent.com/test/icons/main/b.png';
+  const first = as(OWNER, () => ctx.setLoad()).settings, up = (u, o, old) => as(u, () => ctx.setSave({ settings: Object.assign({}, old, o), old: old }));
+  const val = k => ctx.readSettings_(ss)[k];
+  let r = up(OWNER, { [K]: '5' }, first);                         // 别人先改了 K
+  ok('设定：（准备）别人先存', r.ok && val(K) === '5', r);
+  r = up(BOSS, { [FAV]: ICON }, first);                                // 网页是之前打开的，只改图示
+  ok('设定：没动过的项目不会把别人刚改的盖回旧值', r.ok && r.saved === 1 && val(K) === '5' && val(FAV) === ICON, r);
+  r = up(BOSS, { [K]: '6', [FAV]: '' }, first);
+  ok('设定：两个人改同一项 → 挡下，整批不写', !r.ok && r.errors.join().includes(K) && /别人改过/.test(r.errors.join()) && val(K) === '5' && val(FAV) === ICON, r);
+  { const cur = as(OWNER, () => ctx.setLoad()).settings, was = ctx.withLock_;   // 检查完、上锁前，别人刚好存了
+    ctx.withLock_ = fn => { ctx.withLock_ = was; up(OWNER, { [K]: '6' }, cur); return was(fn); };
+    r = up(BOSS, { [FAV]: '' }, cur); ctx.withLock_ = was;
+    ok('设定：两个人同一瞬间保存 → 后面那个挡下', !r.ok && /刚好有别人/.test(r.errors.join()) && val(FAV) === ICON && val(K) === '6', r); }
+  const L = as(BOSS, () => ctx.setLoad());
+  ok('设定：网页知道哪些只有系统账号能改', L.isOwner === false && as(OWNER, () => ctx.setLoad()).isOwner === true && ['统一权限试算表', '附件文件夹'].every(k => L.ownerOnly.includes(k)), L.ownerOnly);
+  const h = fs.readFileSync(path.join(SRC, 'JsAdmin.html'), 'utf8');
+  ok('设定页：灰格说明、N 项改了还没保存、重新载入、送出打开时的值', /要用系统账号登入才能填/.test(h) && /项改了还没保存/.test(h) && /setReload/.test(h) && /call\('setSave', \{ settings: st, old: |api\('setSave', \{ settings: st, old: /.test(h));
+  r = as(OWNER, () => ctx.setSave({ settings: first }));
+  ok('设定：旧网页没送「打开时的值」照样可以存（还原）', r.ok && val(K) === first[K] && val(FAV) === first[FAV], r);
+}
+
 /* ===== 4. push.js：版本号、CHANGELOG、README 一起改 ===== */
 {
   const { plan } = require(path.join(__dirname, '..', 'push.js'));
@@ -559,7 +582,9 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   // 附件（奖状照片、申请表、名单、PPT）
   ok('附件：还没设文件夹 → 说明', /附件文件夹/.test(as(T, () => ctx.fileUpload({ target: 'award', id: team, kind: '照片', mime: 'image/jpeg', b64: 'AAAA' })).errors.join()));
   throws('附件：老师不能建文件夹', () => as(T, () => ctx.fileFolderCreate()), /管理员/);
-  ok('附件：管理员建立文件夹（填进设定）', as(ADM, () => ctx.fileFolderCreate()).ok && /^F\d+/.test(ctx.readSettings_(ss)['附件文件夹']));
+  ok('附件：文件夹只有系统账号能建立（维护者定 2026-12-31）', (x => !x.ok && /只有系统账号/.test(x.errors.join()))(as(ADM, () => ctx.fileFolderCreate())) && !ctx.readSettings_(ss)['附件文件夹']);
+  ok('附件：文件夹设定只有系统账号能改', (x => !x.ok && /附件文件夹：只有系统账号/.test(x.errors.join()))(as(ADM, () => ctx.setSave({ settings: Object.assign({}, ctx.readSettings_(ss), { '附件文件夹': 'https://drive.google.com/drive/folders/FAKEFAKEFAKEFAKEFAKE1' }) }))));
+  ok('附件：系统账号建立文件夹（填进设定）', as(OWNER, () => ctx.fileFolderCreate()).ok && /^F\d+/.test(ctx.readSettings_(ss)['附件文件夹']));
   ok('附件：照片不收别的文件类型', !as(T, () => ctx.fileUpload({ target: 'award', id: team, kind: '照片', mime: 'text/html', b64: 'AAAA' })).ok);
   ok('附件：不认得的种类挡下', !as(T, () => ctx.fileUpload({ target: 'award', id: team, kind: '状态', mime: 'image/jpeg', b64: 'AAAA' })).ok);
   r = as(T, () => ctx.fileUpload({ target: 'award', id: team, kind: '照片', mime: 'image/jpeg', b64: Buffer.from('jpegdata').toString('base64') }));

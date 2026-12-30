@@ -19,11 +19,12 @@
   function drawSet() {
     var d = S.set;
     $('tabBody').innerHTML = '<div class="card"><h3>设置</h3><div class="form">' + d.order.map(function (k) {
-      return '<label>' + esc(k) + '</label><input data-k="' + esc(k) + '" data-old="' + esc(d.settings[k]) + '" value="' + esc(d.settings[k]) + '">' +
-        (d.notes[k] ? '<span></span><span class="hint">' + esc(d.notes[k]) + '</span>' : '');
-    }).join('') + '</div><div class="row"><button class="main" id="setSave" disabled>保存</button><span class="hint" id="setN"></span></div></div>' +
+      var ro = !d.isOwner && d.ownerOnly.indexOf(k) >= 0;   // 只有系统账号能改的，别人看得到、改不了（后端也会挡）
+      return '<label>' + esc(k) + '</label><input data-k="' + esc(k) + '" data-old="' + esc(d.settings[k]) + '" value="' + esc(d.settings[k]) + '"' + (ro ? ' disabled title="要用系统账号登入才能填"' : '') + '>' +
+        (d.notes[k] || ro ? '<span></span><span class="hint">' + (ro ? '要用系统账号登入才能填。' : '') + esc(d.notes[k] || '') + '</span>' : '');
+    }).join('') + '</div><div class="row"><button class="main" id="setSave" disabled>保存</button><button id="setReload">重新载入</button><span class="hint" id="setN"></span></div></div>' +
       '<div class="card"><h3>附件文件夹</h3><p class="' + (d.folder.ok ? 'good' : 'bad') + '">' + esc(d.folder.text) + '</p>' +
-      (d.settings['附件文件夹'] ? '' : '<button id="mkFolder">建立附件文件夹</button>') +
+      (d.settings['附件文件夹'] ? '' : d.isOwner ? '<button id="mkFolder">建立附件文件夹</button>' : '<p class="hint">要用系统账号登入才能建立。</p>') +
       '<p class="hint">奖状照片、申请表、名单、PPT 含学生资料：文件夹放在系统账号的云端硬盘，不要分享（尤其不要设成「知道链接的人可看」）。老师经过网页看附件，不需要文件夹的权限。</p></div>';
     all('#tabBody input[data-k]').forEach(function (inp) {
       inp.addEventListener('input', function () {
@@ -32,10 +33,11 @@
         $('setSave').disabled = !dirty(); $('setN').textContent = dirty() ? Object.keys(S.edits).length + ' 项改了还没保存' : '';
       });
     });
+    on('setReload', 'click', function () { if (!dirty() || confirm('有改了还没保存的，重新载入会放弃它们。确定吗？')) { msg('', ''); loadSet(); } });
     on('setSave', 'click', function () {
       var st = {}; all('#tabBody input[data-k]').forEach(function (inp) { st[inp.dataset.k] = inp.value; });
       $('setSave').disabled = true;
-      call('setSave', { settings: st }).then(function (r) {
+      call('setSave', { settings: st, old: d.settings }).then(function (r) {
         if (!r.ok) { $('setSave').disabled = false; notSaved(r); return; }
         S.set = r.data; S.edits = {}; drawSet(); msg('ok', '✔ 已保存 ' + r.saved + ' 项');
       }).catch(function (e) { $('setSave').disabled = false; fail(e); });
@@ -178,7 +180,7 @@
     var addRoles = d.roles.filter(function (r) { return r !== '停用'; });
     var on = d.list.filter(function (x) { return x.role !== '停用'; }).length + (d.owner ? 1 : 0);
     $('tabBody').innerHTML = '<div class="card"><h3>' + esc(d.title) + '（' + on + ' 位）</h3>' +
-      '<p class="hint">全部以学校邮箱为准：姓名从学校通讯录自动取，通讯录查不到的人才要手填。不要的人改「停用」（不会删除，之后可以改回）；不能把你自己改成不是管理员。改完对方重新整理网页就生效。</p>' +
+      '<p class="hint">全部以学校邮箱为准：姓名从学校通讯录自动取，通讯录查不到的人才要手填。不要的人改「停用」（不会删除，之后可以改回）；不能把你自己改成不是管理员。改完对方重新载入网页就生效。</p>' +
       '<div class="tbl"><table><thead><tr><th>邮箱</th><th>姓名</th><th>角色</th><th>备注</th><th>更新时间</th></tr></thead><tbody>' +
       (d.owner ? '<tr><td>' + esc(d.owner) + '</td><td>' + esc(d.ownerName) + '</td><td>管理员</td><td>试算表拥有者（系统账号），固定是管理员</td><td></td></tr>' : '') +
       d.list.map(function (x, i) {

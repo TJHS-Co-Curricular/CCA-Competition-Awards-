@@ -70,6 +70,7 @@
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
   .form { display: grid; grid-template-columns: 140px 1fr; gap: 6px 10px; max-width: 720px; align-items: center; }
   input, select, textarea { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+  input:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
   input.chg, select.chg { background: var(--warn-soft); }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 6px 0 10px; }
   .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; padding: 8px 14px; color: var(--text-2); }

@@ -132,6 +132,27 @@ function readSettings_(ss) {
   return o;
 }
 
+/**
+ * 保存设定前，对照打开网页时的值（old，网页送来）和现在的值（维护者定 2026-12-31）：
+ * 没动过的项目用现在的值（不会把别人刚改的盖回旧值）；自己改了、别人也改过同一项 → 写进 errors 挡下。旧网页没送 old = 照送来的。
+ */
+function setMerge_(now, st, old, errors) {
+  if (!old) return st;
+  var out = {}, t = function (v) { return v === undefined || v === null ? '' : String(v); };
+  Object.keys(st).forEach(function (k) {
+    out[k] = st[k];
+    if (old[k] === undefined) return;
+    if (t(st[k]) === t(old[k])) out[k] = t(now[k]);
+    else if (t(now[k]) !== t(old[k]) && t(now[k]) !== t(st[k])) errors.push('「' + k + '」在你打开之后被别人改过了，请按「重新载入」再改');
+  });
+  return out;
+}
+
+/** 上锁之后再看一次：检查的时候有没有别人刚好存了设定。有 = 回传要显示的话，没有 = '' */
+function setRace_(before, now, keys) {
+  return keys.some(function (k) { return String(before[k] || '') !== String(now[k] || ''); }) ? '刚好有别人也在保存设定，请按「重新载入」看最新的再改' : '';
+}
+
 /** 一次加好几行（按标题放栏）：比一行一行 appendRow 快很多。全部存成文字（学号、届数不会变成数字） */
 function appendRows_(t, objs) { appendText_(t, objs); }
 

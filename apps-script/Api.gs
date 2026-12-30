@@ -17,19 +17,21 @@ function apiInit() {
 
 /** 系统设定页：读设定（只有管理员） */
 function setLoad() {
-  requireAdmin_();
+  var who = requireAdmin_();
   var ss = ssActive_(), notes = {};
   APP_SETTINGS.forEach(function (s) { notes[s[0]] = s[2]; });
-  return { settings: readSettings_(ss), order: APP_SETTINGS.map(function (s) { return s[0]; }), notes: notes, folder: fileFolderCheck_(ss) };
+  return { settings: readSettings_(ss), order: APP_SETTINGS.map(function (s) { return s[0]; }), notes: notes, folder: fileFolderCheck_(ss),
+    ownerOnly: [CENTRAL_SET, FILE_SET], isOwner: who.email === ownerEmail_(ss) };
 }
 
 /**
  * 系统设定页：保存（只有管理员）。有一项不对整批不写。
- * @param p {settings:{项目:值}}
+ * @param p {settings:{项目:值}, old:{项目:打开网页时的值}}
  */
 function setSave(p) {
   var who = requireAdmin_();
-  var ss = ssActive_(), st = (p && p.settings) || {}, clean = {}, errors = [];
+  var ss = ssActive_(), clean = {}, errors = [], start = readSettings_(ss);
+  var st = setMerge_(start, (p && p.settings) || {}, p && p.old, errors);
   APP_SETTINGS.forEach(function (s) {
     var k = s[0];
     try { clean[k] = cleanText_(st[k], 300, k); } catch (e) { errors.push(e.message); }
@@ -40,6 +42,8 @@ function setSave(p) {
   if (clean[FILE_MB_SET] && !/^([1-9]|[12]\d|30)$/.test(clean[FILE_MB_SET])) errors.push('附件大小上限要填 1 ~ 30');
   if (clean[FILE_SET] && !folderIdIn_(clean[FILE_SET])) errors.push('附件文件夹要填云端硬盘文件夹的网址或 ID');
   else if (clean[FILE_SET]) clean[FILE_SET] = folderIdIn_(clean[FILE_SET]);
+  // 附件文件夹：填错学生的附件会存到别处，只有系统账号能改（维护者定 2026-12-31）
+  if (clean[FILE_SET] !== start[FILE_SET] && who.email !== ownerEmail_(ss)) errors.push(FILE_SET + '：只有系统账号（试算表拥有者）可以改');
   // 统一权限的来源：只有系统账号能改（不然管理员可以换成自己的名单）；保存前先试读一次
   if (clean[CENTRAL_SET] !== readSettings_(ss)[CENTRAL_SET]) {
     if (who.email !== ownerEmail_(ss)) errors.push(CENTRAL_SET + '：只有系统账号（试算表拥有者）可以改');
@@ -49,6 +53,8 @@ function setSave(p) {
   if (errors.length) return { ok: false, errors: errors };
   return withLock_(function () {
     var t = ensureHead_(ss, APP_SHEETS.settings), old = readSettings_(ss), changed = [];
+    var race = setRace_(start, old, Object.keys(clean));
+    if (race) return { ok: false, errors: [race] };
     Object.keys(clean).forEach(function (k) {
       if (clean[k] === old[k]) return;
       var hit = t.rows.filter(function (r) { return cellText_(r['项目']) === k; })[0];
@@ -108,8 +114,8 @@ function setPeopleSave(p) {
     var bare = function (s) { return String(s).replace(/^'/, ''); };
     edits.forEach(function (e) {
       var email = String(e && e.email || '').toLowerCase(), c = cur[email], o = (e && e.old) || {};
-      if (!c) { errors.push('找不到 ' + email + '，请重新整理'); return; }
-      if (c.name !== String(o.name || '') || c.role !== String(o.role || '') || c.note !== String(o.note || '')) { errors.push(email + ' 在你打开之后被别人改过了，请重新整理'); return; }
+      if (!c) { errors.push('找不到 ' + email + '，请重新载入'); return; }
+      if (c.name !== String(o.name || '') || c.role !== String(o.role || '') || c.note !== String(o.note || '')) { errors.push(email + ' 在你打开之后被别人改过了，请重新载入'); return; }
       var name = c.dir ? c.name : clean(e.name, 50, email + ' 的姓名'), note = clean(e.note, 100, email + ' 的备注');
       if (name === null || note === null) return;
       if (roles.indexOf(e.role) < 0) { errors.push(email + '：角色要是 ' + roles.join(' / ')); return; }
