@@ -3,31 +3,32 @@
  *
  *   （没有 page）   登记比赛（联课处老师、主任、管理员）
  *   ?page=list      记录：每场比赛的状态，处理被退回的
+ *   ?page=dash      统计：主任批了多少、训导处输入了多少（联课处老师、主任、管理员）
+ *   ?page=disc      训导处输入：打勾「已输入」（训导处、管理员）。训导处打开没有 page 的网址也是这一页
  *   ?page=approve   主任审批（主任、管理员；doGet 先挡）
  *   ?page=admin     系统设定（独立页面，只有管理员打得开；全局规范「前后端分离」）
- * 训导处的页面在第二阶段。
  *
  * 部署：执行身份「我」（系统账号），访问「学校网域」。部署要手动更新（管理部署 › 编辑 › 新版本），
  * 不要用 clasp deploy。
  */
 
-var PAGES = { '': '登记比赛', list: '记录', approve: '审批', admin: '系统设定' };
+var PAGES = { '': '登记比赛', list: '记录', dash: '统计', disc: '训导处输入', approve: '审批', admin: '系统设定' };
 
 function doGet(e) {
   var page = String(e && e.parameter && e.parameter.page || '');
   if (!PAGES.hasOwnProperty(page)) page = '';
   var adm = page === 'admin', why = '', who = null;
-  try { who = adm ? requireAdmin_() : page === 'approve' ? requireApprove_() : requireEnter_(); } catch (err) { why = String(err && err.message || err); }
-  if (why) {
-    var role = '';
-    try { role = requireLogin_().role; } catch (e2) {}
-    if (!adm && role === ROLE_DISCIPLINE) why = '训导处的页面（已提交的批次、下载 Excel）在第二阶段才有。';
-    return portalDeny_(why, PAGES[page]);
-  }
+  try {
+    if (!page && requireLogin_().role === ROLE_DISCIPLINE) page = 'disc';   // 训导处只有这一页
+    who = adm ? requireAdmin_() : page === 'approve' ? requireApprove_() : page === 'disc' ? requireDiscipline_() : requireEnter_();
+  } catch (err) { why = String(err && err.message || err); }
+  if (why) return portalDeny_(why, PAGES[page]);
   var t = HtmlService.createTemplateFromFile('AppPage');
   var base = portalBase_();
   t.mode = adm ? 'admin' : 'app';
   t.page = page;
+  t.canEnter = CAN.enter.indexOf(who.role) >= 0;
+  t.canDisc = CAN.discipline.indexOf(who.role) >= 0;
   t.canApprove = CAN.approve.indexOf(who.role) >= 0;
   t.isAdmin = !!who.isAdmin;
   t.seal = APP_SEAL;

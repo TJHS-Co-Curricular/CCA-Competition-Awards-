@@ -6,15 +6,17 @@
 <?!= include_('Theme') ?>
 </head>
 <body>
-<!-- 一个文件几种页面：mode = 'app'（page = '' 登记比赛 / 'list' 记录 / 'approve' 审批）或 'admin' 系统设定（只有管理员，doGet 先检查）。
+<!-- 一个文件几种页面：mode = 'app'（page = '' 登记比赛 / 'list' 记录 / 'dash' 统计 / 'approve' 审批 / 'disc' 训导处输入）或 'admin' 系统设定（只有管理员，doGet 先检查）。
      系统设定的程序包在 <? if (mode === 'admin') { ?> … <? } ?> 里：一般页的网页里根本没有这段（前后端分离）；审批的程序也只放在审批页 -->
 <header class="appbar">
   <span class="brand"><span class="seal" aria-hidden="true"><?= seal.slice(0, 1) ?><br><?= seal.slice(1, 2) ?></span><?= name ?></span>
   <!-- 一排页面链接；「系统设定」排最后，只有管理员看得到，同一个分页打开（70-web-ui 第 6 节，维护者定 2026-12-17） -->
   <nav class="links">
-    <a href="<?= appUrl ?>" target="_top"<? if (mode === 'app' && page === '') { ?> class="on" aria-current="page"<? } ?>>登记比赛</a>
-    <a href="<?= appUrl ?>?page=list" target="_top"<? if (page === 'list') { ?> class="on" aria-current="page"<? } ?>>记录</a>
+    <a href="<?= appUrl ?>" target="_top"<? if (mode === 'app' && page === '') { ?> class="on" aria-current="page"<? } ?><? if (!canEnter) { ?> hidden<? } ?>>登记比赛</a>
+    <a href="<?= appUrl ?>?page=list" target="_top"<? if (page === 'list') { ?> class="on" aria-current="page"<? } ?><? if (!canEnter) { ?> hidden<? } ?>>记录</a>
+    <a href="<?= appUrl ?>?page=dash" target="_top"<? if (page === 'dash') { ?> class="on" aria-current="page"<? } ?><? if (!canEnter) { ?> hidden<? } ?>>统计</a>
     <a href="<?= appUrl ?>?page=approve" target="_top"<? if (page === 'approve') { ?> class="on" aria-current="page"<? } ?><? if (!canApprove) { ?> hidden<? } ?>>审批</a>
+    <a href="<?= appUrl ?>?page=disc" target="_top"<? if (page === 'disc') { ?> class="on" aria-current="page"<? } ?><? if (!canDisc) { ?> hidden<? } ?>>训导处输入</a>
     <a id="setLink" href="<?= adminUrl ?>" target="_top"<? if (mode === 'admin') { ?> class="on" aria-current="page"<? } ?><? if (!isAdmin) { ?> hidden<? } ?>>系统设定</a>
   </nav>
   <span class="sp"></span>
@@ -102,8 +104,14 @@
     });
   }
 
-<? if (mode === 'app') { ?>
+<? if (mode === 'app' && page !== 'disc' && page !== 'dash') { ?>
 <?!= include_('JsApp') ?>
+<? } ?>
+<? if (page === 'dash') { ?>
+<?!= include_('JsDash') ?>
+<? } ?>
+<? if (page === 'disc') { ?>
+<?!= include_('JsDisc') ?>
 <? } ?>
 <? if (page === 'approve') { ?>
 <?!= include_('JsApprove') ?>
@@ -118,6 +126,8 @@
     if (MODE === 'admin') setTab('set');
     else if (PAGE === 'approve') drawQueue();
     else if (PAGE === 'list') drawList();
+    else if (PAGE === 'dash') drawDash();
+    else if (PAGE === 'disc') drawDisc();
     else drawEnter();
   }).catch(function (e) { $('view').innerHTML = ''; fail(e); });   // 没权限也留着「姓名(电邮)」，方便报给管理员
 })();

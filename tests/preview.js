@@ -18,7 +18,7 @@ const stub = '<script>window.google={script:{run:(function(){function mk(ok,bad)
 
 async function shot(browser, name, user, page, dark, width, act) {
   const g = as(user, () => ctx.doGet({ parameter: page ? { page } : {} }));
-  const html = render('AppPage', { mode: g.mode, page: g.page, canApprove: g.canApprove, isAdmin: g.isAdmin, seal: '得奖', me: g.me, appUrl: 'x', adminUrl: 'x?page=admin', ver: ctx.APP_VERSION, year: g.year, name: ctx.APP_NAME }).replace('<head>', () => '<head>' + stub);
+  const html = render('AppPage', { mode: g.mode, page: g.page, canEnter: g.canEnter, canDisc: g.canDisc, canApprove: g.canApprove, isAdmin: g.isAdmin, seal: '得奖', me: g.me, appUrl: 'x', adminUrl: 'x?page=admin', ver: ctx.APP_VERSION, year: g.year, name: ctx.APP_NAME }).replace('<head>', () => '<head>' + stub);
   const p = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: dark ? 'dark' : 'light' });
   const errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
@@ -36,7 +36,7 @@ async function shot(browser, name, user, page, dark, width, act) {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const T = 't1@test.tjhs', B = 'boss@test.tjhs', ADM = 'adm@test.tjhs';
+  const T = 't1@test.tjhs', B = 'boss@test.tjhs', ADM = 'adm@test.tjhs', DIS = 'dis@test.tjhs';
   const C1 = ctx.tbl_(ctx.ssActive_(), 'comps').list[0]['比赛ID'];
   // 给主任页一点待审批的资料
   const P = as(T, () => ctx.appSave({ compId: C1, f: { '申请类型': '个人', '学号': 'A10050', '接收日期': ctx.thisYear_() + '-03-12', '是否颁奖': true } })).appId;
@@ -74,10 +74,18 @@ async function shot(browser, name, user, page, dark, width, act) {
     res.push(await shot(browser, '4-list' + s, T, 'list', dark, 1280));
     res.push(await shot(browser, '5-queue' + s, B, 'approve', dark, 1280));
     res.push(await shot(browser, '6-approve' + s, B, 'approve', dark, 1280, click('[data-dir]')));
+    res.push(await shot(browser, 'd1-disc' + s, DIS, '', dark, 1280, async p => { await p.locator('[data-x]').nth(0).check(); await p.locator('[data-x]').nth(1).check(); }));
+    res.push(await shot(browser, 'd2-disc-saved' + s, DIS, 'disc', dark, 1280, async p => { await p.locator('[data-x]').nth(0).check(); await p.locator('[data-x]').nth(2).check(); await p.click('#xs'); await p.waitForTimeout(500); }));
+    res.push(await shot(browser, 'd3-disc-done' + s, DIS, 'disc', dark, 1280, async p => { await p.click('[data-dt="done"]'); await p.locator('[data-un]').first().click(); }));
+    res.push(await shot(browser, 'd5-disc-back' + s, DIS, 'disc', dark, 1280, async p => { await p.locator('[data-x]').nth(0).check(); await p.locator('[data-bk]').nth(3).click(); }));
+    res.push(await shot(browser, 'd6-disc-returned' + s, DIS, 'disc', dark, 1280, async p => { await p.locator('[data-bk]').nth(1).click(); await p.fill('#bkRow input[type=text]', '测试原因'); await p.click('#bkRow .danger'); await p.waitForTimeout(500); }));
+    res.push(await shot(browser, 'd4-dash' + s, T, 'dash', dark, 1280, click('[data-ho]')));
     res.push(await shot(browser, '7-admin-rewards' + s, ADM, 'admin', dark, 1280, click('[data-tab="rewards"]')));
   }
   res.push(await shot(browser, '8-admin-set', ADM, 'admin', false, 1280));
   res.push(await shot(browser, '9-admin-import', ADM, 'admin', false, 1280, async p => { await p.click('[data-tab="import"]'); await p.fill('#imT', '全国测试数学比赛\n州际测试科学展\tState Test Science Fair\n州际测试科学展览'); await p.click('#imP'); await p.waitForTimeout(400); }));
+  res.push(await shot(browser, 'm-disc', DIS, '', false, 390));
+  res.push(await shot(browser, 'm-dash', T, 'dash', false, 390));
   res.push(await shot(browser, 'm-comp', T, '', false, 390, async p => { await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(500); }));
   // 年份锁：锁住今年再看一次（登记表单、比赛页、记录、审批）
   ctx.__books['TESTTESTTESTTESTTESTTEST']['年份'] = [['年份', '状态', '操作人', '时间', '原因'], [ctx.thisYear_(), '锁住', '', '', '']];

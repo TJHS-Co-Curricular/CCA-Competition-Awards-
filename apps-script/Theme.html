@@ -129,6 +129,18 @@
   .appblk + .appblk { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
   .sum { display: flex; gap: 6px; flex-wrap: wrap; }
   .photo img { max-width: 100%; max-height: 70vh; border: 1px solid var(--line); border-radius: 8px; }
+  /* 统计：数字卡片 + 进度条 */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 10px 0; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  .tile .big { font-size: 30px; font-weight: 700; line-height: 1.3; }
+  .tile .big small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .meter { height: 6px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; margin: 4px 0; min-width: 90px; }
+  .meter i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+  .tabs .sp { flex: 1; }
+  .disc td.wrap, #hl td.wrap { min-width: 200px; }
+  #hl .linkbtn { text-align: left; }
+  .savebar { position: sticky; bottom: 0; background: var(--surface); padding: 10px 0; }
+  .disc input[type=checkbox] { width: 18px; height: 18px; vertical-align: middle; }
   .sticky { position: sticky; top: 0; z-index: 2; }
   @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } .grid2 .full { grid-column: auto; } }
   @media (max-width: 700px) { .form { grid-template-columns: 1fr; } }

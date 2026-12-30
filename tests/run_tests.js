@@ -50,7 +50,7 @@ const ctx = {
   CacheService: { getScriptCache: () => ({ get: k => CACHE.get(k) || null, put: (k, v) => CACHE.set(k, v) }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in PROPS ? PROPS[k] : null), setProperty: (k, v) => { PROPS[k] = String(v); } }) },
   HtmlService: {
-    createTemplateFromFile: f => ({ evaluate() { return tplObj(f, { mode: this.mode, page: this.page, canApprove: this.canApprove, isAdmin: this.isAdmin, ver: this.ver, year: this.year, me: this.me }); } }),
+    createTemplateFromFile: f => ({ evaluate() { return tplObj(f, { mode: this.mode, page: this.page, canEnter: this.canEnter, canDisc: this.canDisc, canApprove: this.canApprove, isAdmin: this.isAdmin, ver: this.ver, year: this.year, me: this.me }); } }),
     createHtmlOutputFromFile: f => ({ getContent: () => fs.readFileSync(path.join(SRC, f + '.html'), 'utf8') }),
     createHtmlOutput: h => tplObj('', { html: h })
   },
@@ -129,8 +129,11 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
     while ((m = re.exec(src))) { code += 'out += ' + JSON.stringify(src.slice(i, m.index)) + ';\n'; code += m[1] ? 'out += (' + m[2] + ');\n' : m[2] + '\n'; i = re.lastIndex; }
     return new Function(...Object.keys(vars), code + 'out += ' + JSON.stringify(src.slice(i)) + ';\nreturn out;')(...Object.values(vars));
   };
-  const V = { me: '测试老师(t1@test.tjhs)', appUrl: 'https://x/exec', adminUrl: 'https://x/exec?page=admin', ver: '9.9.9', year: '2026', name: '测试系统', seal: '得奖', canApprove: false, isAdmin: false };
+  const V = { me: '测试老师(t1@test.tjhs)', appUrl: 'https://x/exec', adminUrl: 'https://x/exec?page=admin', ver: '9.9.9', year: '2026', name: '测试系统', seal: '得奖', canEnter: true, canDisc: false, canApprove: false, isAdmin: false };
   const app = render('AppPage', Object.assign({ mode: 'app', page: '' }, V)), adm = render('AppPage', Object.assign({ mode: 'admin', page: 'admin' }, V, { isAdmin: true }));
+  const dsc = render('AppPage', Object.assign({ mode: 'app', page: 'disc' }, V, { canEnter: false, canDisc: true })), dsh = render('AppPage', Object.assign({ mode: 'app', page: 'dash' }, V));
+  for (const [n, h] of [['训导处', dsc], ['统计', dsh]]) { let e = ''; try { new Function([...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]).join('\n;\n')); } catch (x) { e = x.message; } ok(n + '页：程序语法对', !e, e); }
+  ok('训导处页：没有登记、审批的程序，也看不到那些链接；老师页没有打勾的程序', !/quickSave|dirApprove|dashLoad/.test(dsc) && /discMark/.test(dsc) && !/discMark/.test(app) && !/discMark/.test(dsh) && /exec" target="_top" hidden>登记比赛/.test(dsc) && /page=disc" target="_top" hidden/.test(app));
   const apv = render('AppPage', Object.assign({ mode: 'app', page: 'approve' }, V, { canApprove: true }));
   ok('审批页：只有审批页有审批的程序；老师页没有', /dirApprove/.test(apv) && !/dirApprove/.test(app) && !/dirApprove/.test(adm));
   ok('导航：老师看不到「审批」「系统设定」链接（后端照样检查）', /page=approve" target="_top" hidden/.test(app) && /id="setLink"[^>]* hidden/.test(app));
@@ -601,7 +604,9 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   // 页面
   ok('页面：主任可以打开审批页', as(B, () => ctx.doGet({ parameter: { page: 'approve' } })).page === 'approve');
   ok('页面：老师打开审批页只看到说明', /只有主任/.test(as(T, () => ctx.doGet({ parameter: { page: 'approve' } })).html || ''));
-  ok('页面：训导处打开登记页 → 说明第二阶段才有', /第二阶段/.test(as(DIS, () => ctx.doGet({ parameter: {} })).html || ''));
+  ok('页面：训导处打开没有 page 的网址 → 训导处输入页，其它链接藏起来', (g => g.page === 'disc' && g.canDisc && !g.canEnter && !g.canApprove)(as(DIS, () => ctx.doGet({ parameter: {} }))));
+  ok('页面：训导处打不开审批、统计；老师、主任打不开训导处输入', /只有主任/.test(as(DIS, () => ctx.doGet({ parameter: { page: 'approve' } })).html || '') && /只有联课处老师、主任/.test(as(DIS, () => ctx.doGet({ parameter: { page: 'dash' } })).html || '') &&
+    [T, B].every(u => /只有训导处/.test(as(u, () => ctx.doGet({ parameter: { page: 'disc' } })).html || '')) && as(T, () => ctx.doGet({ parameter: { page: 'dash' } })).page === 'dash');
   ok('页面：老师的页面有「审批」链接的权限 = false', as(T, () => ctx.doGet({ parameter: {} })).canApprove === false);
   ok('修改记录：每次写入都有记录（时间、操作人、动作、记录ID、改前、改后）', ss.getSheetByName('修改记录').data[0].join() === '时间,邮箱,动作,内容,记录ID,改前,改后' && ss.getSheetByName('修改记录').rows().some(x => x[2] === '批准' && x[4] && x[5] === '待审批'));
   ok('锁：新分页也都受保护', ss.getSheets().every(s => s.prot));
@@ -708,6 +713,67 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   years();
 }
 
+/* ===== 9. 训导处输入、统计（维护者定 2026-12-30：主任批准就自动出现；训导处打勾，自己可以取消，要写原因） ===== */
+{
+  const T = 't1@test.tjhs', B = 'boss@test.tjhs', DIS = 'dis@test.tjhs', book = ctx.__books['TESTTESTTESTTESTTESTTEST'], Y = ctx.thisYear_();
+  const recs = () => ctx.tbl_(ss, 'recs').list, rec = id => recs().find(x => x['记录ID'] === id), load = p => as(DIS, () => ctx.discLoad(p)), dash = () => as(T, () => ctx.dashLoad({ year: Y }));
+  const mark = (items, u) => as(u || DIS, () => ctx.discMark({ items })), pick = x => ({ id: x.id, up: x.up }), snap = () => JSON.stringify(ss.getSheets().map(s => s.data)), why = r => (r.errors || []).join();
+  const base = dash(), n0 = load().todo.length;
+  const E = as(T, () => ctx.evtCreate({ zh: '训导输入测试赛' })).id, C = as(T, () => ctx.compCreate({ eventId: E, year: Y, session: '', date: '05.03.' + Y, host: '测试' })).id;
+  const P = as(T, () => ctx.appSave({ compId: C, f: { '申请类型': '联课团体', '学会代码': 'A01', '接收日期': '06.03.' + Y } })).appId;
+  const award = (rank, item, ids) => as(T, () => ctx.awardSave({ compId: C, appId: P, f: { '个人团体': '团体', '组别项目': item, '名次类别': rank, '奖状原文': item, '奖状数': 1, '奖杯数': 0, '奖牌数': 0 }, ids }));
+  ok('准备：登记三个奖项', award('第1名', '甲组', '10051 10052').ok && award('第4名', '乙组', '10053').ok && award('第2名', '丙组', '10054').ok);
+  ok('训导处：待审批的看不到', load().todo.length === n0 && dash().sum.pending === base.sum.pending + 4);
+  const v = as(B, () => ctx.dirComp({ compId: C, level: '区域' })), all = v.awards.reduce((a, g) => a.concat(g.recs), []);
+  const ap = as(B, () => ctx.dirApprove({ compId: C, level: '区域', token: v.token, items: all.map(x => x.sid === 'A10054' ? { id: x.id, no: true, why: '测试' } : { id: x.id }) }));
+  const mine = () => load().todo.filter(x => /训导输入测试赛/.test(x.comp));
+  ok('训导处：主任一批准就出现；奖励是「无」的、不给奖励的不出现', ap.ok && mine().map(x => x.sid + x.a + x.b + x.c).join() === 'A10051010,A10052010', mine());
+  let d = dash(), c = d.list.find(x => x.id === C);
+  ok('训导处、统计：看得到批准者（姓名、日期）；训导处看得到级别（维护者 2026-12-31）', mine().every(x => x.okBy === '测试主任（通讯录）' && /^\d\d\.\d\d\.\d{4}$/.test(x.okAt) && x.level === '区域') && c.recs.every(x => x.okBy === '测试主任（通讯录）' && !!x.okAt), mine());
+  ok('统计：批准的大功 / 小功 / 优点加对了，「无」另外算', d.sum.all.n === base.sum.all.n + 3 && d.sum.all.b === base.sum.all.b + 2 && d.sum.todo.n === base.sum.todo.n + 2 && d.sum.zero === base.sum.zero + 1 && d.sum.noReward === base.sum.noReward + 1 && c.todo === 2 && c.done === 0, d.sum);
+  const byHand = recs().filter(r => ['已批准', '已加分'].includes(r['状态']) && r['比赛ID'].startsWith('C' + Y));
+  ok('统计：总数和逐笔加起来一样', ['a', 'b', 'c'].every((k, i) => d.sum.all[k] === byHand.reduce((s, r) => s + (+r[['核准大功', '核准小功', '核准优点'][i]] || 0), 0)));
+  throws('权限：老师不能打勾', () => mark([pick(mine()[0])], T), /只有训导处/);
+  throws('权限：主任不能打勾', () => mark([pick(mine()[0])], B), /只有训导处/);
+  throws('权限：老师不能取消打勾', () => as(T, () => ctx.discUnmark({ id: mine()[0].id, why: 'x' })), /只有训导处/);
+  throws('权限：训导处看不到统计', () => as(DIS, () => ctx.dashLoad({})), /只有联课处老师、主任/);
+  const [m1, m2] = mine(), zero = recs().find(r => r['学号'] === 'A10053' && r['比赛ID'] === C), s0 = snap();
+  ok('打勾：没勾、找不到、改动过、没有奖励的 → 整批不写', [[], [pick(m1), { id: 'R0', up: '' }], [pick(m1), { id: m2.id, up: 'x' }], [pick(m1), { id: zero['记录ID'], up: zero['更新时间'] }]].every(x => !mark(x).ok) && snap() === s0);
+  let r = mark([pick(m1), pick(m1)]);
+  ok('打勾：变「已加分」，记下谁、什么时候，有修改记录', r.ok && r.saved === 1 && (x => x['状态'] === '已加分' && x['加分人'] === DIS && !!x['加分时间'])(rec(m1.id)) && rec(m2.id)['状态'] === '已批准' && ss.getSheetByName('修改记录').rows().some(x => x[2] === '训导处已输入' && x[4] === m1.id));
+  ok('打勾：再送一次 → 挡下（不重复加分）', /已经打过勾/.test(why(mark([pick(m1)]))));
+  d = dash(); c = d.list.find(x => x.id === C);
+  ok('统计：联课处看得到训导处输入了（谁、时间）', c.done === 1 && c.todo === 1 && (x => x.state === 'done' && x.by === '测试训导' && !!x.at)(c.recs.find(x => x.sid === 'A10051')) && d.sum.all.b === base.sum.all.b + 2 && d.sum.done.b === base.sum.done.b + 1);
+  ok('统计：没有逐笔送记录ID、附件', !/照片|R20/.test(JSON.stringify(c.recs)));
+  const dn = load({ year: Y }).done.find(x => x.id === m1.id);
+  ok('取消：必填原因', dn && /要写原因/.test(why(as(DIS, () => ctx.discUnmark({ id: dn.id, up: dn.up, why: ' ' })))));
+  book['年份'] = [['年份', '状态'], [Y, '锁住']]; CACHE.clear();
+  const s1 = snap();
+  ok('年份锁：锁住的年份不能打勾、不能取消，一格都没写；看得到锁住', /已经锁住/.test(why(mark([pick(m2)]))) && /已经锁住/.test(why(as(DIS, () => ctx.discUnmark({ id: dn.id, up: dn.up, why: 'x' })))) && snap() === s1 && mine()[0].locked);
+  delete book['年份']; CACHE.clear();
+  r = as(DIS, () => ctx.discUnmark({ id: dn.id, up: dn.up, why: '勾错人' }));
+  ok('取消：回到「还没输入」，清掉输入的人，留修改记录（原因、原本谁打勾）', r.ok && mine().length === 2 && rec(m1.id)['状态'] === '已批准' && rec(m1.id)['加分人'] === '' && ss.getSheetByName('修改记录').rows().some(x => x[2] === '取消训导处已输入' && /勾错人/.test(x[3]) && x[3].includes(DIS)));
+  // 退回（维护者定 2026-12-31）
+  const back = (items, why, u) => as(u || DIS, () => ctx.discReturn({ items, why }));
+  throws('权限：老师、主任不能用训导处的退回', () => back([pick(mine()[0])], 'x', B), /只有训导处/);
+  const two = mine().sort((x, y) => x.sid < y.sid ? -1 : 1), s2 = snap();
+  ok('退回：没写原因、没选、改动过、没有奖励的 → 整批不写', [back([pick(two[0])], ' '), back([], 'x'), back([pick(two[0]), { id: two[1].id, up: 'x' }], 'x'), back([{ id: zero['记录ID'], up: zero['更新时间'] }], 'x')].every(x => !x.ok) && snap() === s2);
+  mark([pick(two[1])]);
+  ok('退回：已经打勾的要先取消打勾', /先取消打勾/.test(why(back([pick(load({ year: Y }).done.find(x => x.id === two[1].id))], 'x'))));
+  book['年份'] = [['年份', '状态'], [Y, '锁住']]; CACHE.clear();
+  ok('年份锁：锁住的年份不能退回', /已经锁住/.test(why(back([pick(two[0])], 'x'))));
+  delete book['年份']; CACHE.clear();
+  const b0 = dash().sum.back, rb = back([pick(two[0])], '名字不对');
+  ok('退回：回到草稿，写原因，清掉核准奖励和批准者，留修改记录；训导处看不到了', rb.ok && rb.returned === 1 && (x => x['状态'] === '草稿' && x['退回原因'] === '训导处退回：名字不对' && x['核准小功'] === '' && x['审批人'] === '')(rec(two[0].id)) && !mine().length &&
+    ss.getSheetByName('修改记录').rows().some(x => x[2] === '训导处退回' && x[4] === two[0].id && /已批准 小功1个/.test(x[5])));
+  ok('退回：联课处看得到（统计的数字、记录的「只看被退回的」、比赛页的原因）', dash().sum.back === b0 + 1 && as(T, () => ctx.compList({ back: true })).list.some(x => x.id === C) && /训导处退回：名字不对/.test(JSON.stringify(as(T, () => ctx.compGet(C)))));
+  const aw = as(T, () => ctx.compGet(C)).apps[0].awards.find(x => x.item === '甲组');
+  ok('退回：老师改好保存 → 待审批', as(T, () => ctx.awardSave({ compId: C, appId: P, awardId: aw.id, token: aw.token, f: { '个人团体': '团体', '组别项目': '甲组', '名次类别': '第1名', '奖状原文': '甲组', '奖状数': 1, '奖杯数': 0, '奖牌数': 0 }, ids: '' })).ok && rec(two[0].id)['状态'] === '待审批');
+  const v2 = as(B, () => ctx.dirComp({ compId: C }));
+  ok('退回：主任看得到之前的原因，再批准 → 重新出现在训导处', /之前被退回：训导处退回：名字不对/.test(JSON.stringify(v2)) && as(B, () => ctx.dirApprove({ compId: C, level: '区域', token: v2.token, items: [{ id: two[0].id }] })).ok && mine().map(x => x.id + x.b).join() === two[0].id + '1');
+  { const x = load({ year: Y }).done.find(q => q.id === two[1].id); as(DIS, () => ctx.discUnmark({ id: x.id, up: x.up, why: '还原' })); }
+  ok('退回：同一个奖项可以一起退', (g => g.length === 2 && g[0].aw === g[1].aw && back(g.map(pick), '整队名次打错').returned === 2)(mine()) && !mine().length);
+}
 
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);
 if (fail) { console.log('\n失败：\n  ' + fails.join('\n  ')); process.exitCode = 1; }

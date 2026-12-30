@@ -1,0 +1,122 @@
+<script>
+/* 外面的 <script> 只是为了让 Google 的 HTML 检查通过；include_ 会拿掉它，内容放进 AppPage 的 <script> 里 */
+  /* ==================== 界面 3：训导处（JsDisc，只放在 ?page=disc） ====================
+     还没输入：主任批准的自动出现 → 在学校系统输入后打勾 → 「保存打勾」；已输入：勾错可以取消（必填原因）
+     资料有错 → 「退回」给联课处（必填原因；团体奖可以整个奖项一起退） */
+
+  var X = null, DT = 'todo', DF = '';
+
+  function drawDisc(year) {
+    if (!leaveOk()) return;
+    S.edits = {};
+    call('discLoad', { year: year || '' }).then(function (v) { X = v; discPaint(); }).catch(fail);
+  }
+
+  function discPaint() {
+    $('view').innerHTML = (X.lockError ? lockBox('现在读不到应用中心的年份锁，先不能保存，请等一下再试（' + X.lockError + '）') : '') +
+      '<div class="card"><div class="tabs"><button data-dt="todo"' + (DT === 'todo' ? ' class="on"' : '') + '>还没输入（' + X.todo.length + '）</button>' +
+      '<button data-dt="done"' + (DT === 'done' ? ' class="on"' : '') + '>已输入</button><span class="sp"></span><button id="xr">重新载入</button></div>' +
+      '<div class="row">' + (DT === 'done' && X.years.length ? '比赛年份 <select id="xy">' + opts(X.years, X.year) + '</select>' : '') +
+      '<input id="xf" type="text" style="width:260px" placeholder="筛选：学号、姓名、班级、比赛" value="' + esc(DF) + '"><span class="hint" id="xn"></span></div>' +
+      '<div id="xl"></div></div>';
+    all('[data-dt]').forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.dt === DT || !leaveOk()) return; S.edits = {}; DT = b.dataset.dt; discPaint(); }); });
+    on('xr', 'click', function () { drawDisc(X.year); });
+    on('xy', 'change', function () { drawDisc($('xy').value); });
+    on('xf', 'input', function () { DF = $('xf').value; discRows(); });
+    discRows();
+  }
+
+  function discHit(r) {
+    var q = DF.trim().toLowerCase().replace(/^a(?=\d)/, '').replace(/@.*$/, '');
+    return !q || [human(r.sid), r.name, r.cls, r.comp].join(' ').toLowerCase().indexOf(q) >= 0;
+  }
+
+  /** 筛选只改看到的；已经勾的留着（S.edits），保存时写清楚几笔 */
+  function discRows() {
+    var todo = DT === 'todo', list = X[DT].filter(discHit);
+    $('xn').textContent = '显示 ' + list.length + ' 笔，共 ' + X[DT].length + ' 笔';
+    if (!X[DT].length) { $('xl').innerHTML = '<p class="hint">' + (todo ? '✔ 没有要输入的，全部都输入好了。' : '还没有已输入的记录。') + '</p>'; return; }
+    $('xl').innerHTML = (todo ? '<p class="hint">在学校系统输入之后，在这里打勾，再按「保存打勾」。联课处就会看到已经输入。名字、奖励有错就不要输入，按那一行的「退回」。</p>' : '') +
+      '<div class="tbl"><table class="disc"><thead><tr>' + (todo ? '<th><label><input type="checkbox" id="xall"> 已输入</label></th>' : '') +
+      '<th>学号</th><th>姓名</th><th>班级</th><th>级别</th><th class="num">大功</th><th class="num">小功</th><th class="num">优点</th><th>比赛 / 项目</th><th>批准者</th>' + (todo ? '<th></th>' : '<th>输入的人</th><th></th>') + '</tr></thead><tbody>' +
+      list.map(function (r) {
+        var n = function (v) { return '<td class="num">' + (v ? '<b>' + v + '</b>' : '<span class="muted">–</span>') + '</td>'; };
+        return '<tr>' + (todo ? '<td>' + (r.locked ? LOCK_TAG : '<input type="checkbox" data-x="' + esc(r.id) + '"' + (S.edits[r.id] ? ' checked' : '') + ' aria-label="' + txt(r.sid + ' 已输入') + '">') + '</td>' : '') +
+          '<td>' + txt(r.sid) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.cls) + '</td><td>' + esc(r.level) + '</td>' + n(r.a) + n(r.b) + n(r.c) +
+          '<td class="wrap">' + esc(r.comp) + '<div class="hint">' + esc(r.date) + ' · ' + esc(r.item) + ' · ' + esc(r.rank) + '</div></td>' +
+          '<td>' + esc(r.okBy) + '<div class="hint">' + esc(r.okAt) + '</div></td>' + (todo ? '<td>' + (r.locked ? '' : '<button class="danger" data-bk="' + esc(r.id) + '">退回</button>') + '</td>' : '<td>' + esc(r.by) + '<div class="hint">' + esc(r.at) + '</div></td><td>' + (r.locked ? LOCK_TAG : '<button class="danger" data-un="' + esc(r.id) + '">取消打勾</button>') + '</td>') + '</tr>';
+      }).join('') + '</tbody></table></div>' +
+      (todo ? '<div class="row savebar"><button class="main" id="xs">保存打勾</button><span class="hint" id="xc"></span></div>' : '');
+    if (todo) {
+      var boxes = all('[data-x]', $('xl'));
+      boxes.forEach(function (b) { b.addEventListener('change', function () { discTick(b); discCount(); }); });
+      $('xall').addEventListener('change', function () { boxes.forEach(function (b) { b.checked = $('xall').checked; discTick(b); }); discCount(); });
+      boxes.forEach(discTick);
+      on('xs', 'click', discSave);
+      all('[data-bk]', $('xl')).forEach(function (b) { b.addEventListener('click', function () { discAskBack(b); }); });
+      discCount();
+    } else all('[data-un]', $('xl')).forEach(function (b) { b.addEventListener('click', function () { discAskUndo(b); }); });
+  }
+
+  function discTick(b) {
+    if (b.checked) S.edits[b.dataset.x] = true; else delete S.edits[b.dataset.x];
+    b.closest('tr').classList.toggle('flag', b.checked);
+  }
+  function discCount() {
+    var n = Object.keys(S.edits).length, boxes = all('[data-x]', $('xl'));
+    $('xs').disabled = !n;
+    $('xc').textContent = n ? n + ' 笔打了勾，还没保存' : '';
+    $('xall').checked = boxes.length > 0 && boxes.every(function (b) { return b.checked; });
+  }
+
+  function discSave() {
+    var items = X.todo.filter(function (r) { return S.edits[r.id]; }).map(function (r) { return { id: r.id, up: r.up }; });
+    $('xs').disabled = true;
+    call('discMark', { items: items, year: X.year }).then(function (r) {
+      if (!r.ok) { $('xs').disabled = false; notSaved(r); return; }
+      S.edits = {}; X = r.view; discPaint(); msg('ok', '✔ 已保存 ' + r.saved + ' 笔');
+    }).catch(function (e) { $('xs').disabled = false; fail(e); });
+  }
+
+  /** 退回：在那一行下面填原因。同一个奖项还有别人没输入 → 可以一起退（例：整队的名次打错） */
+  function discAskBack(b) {
+    var old = $('bkRow'); if (old) old.parentNode.removeChild(old);
+    var tr = b.closest('tr'), r = X.todo.filter(function (x) { return x.id === b.dataset.bk; })[0];
+    var team = X.todo.filter(function (x) { return x.aw === r.aw && !x.locked; }), row = document.createElement('tr');
+    row.id = 'bkRow';
+    row.innerHTML = '<td colspan="' + tr.children.length + '"><div class="row"><b>退回 ' + txt(r.sid) + ' ' + esc(r.name) + '</b><input type="text" maxlength="180" style="width:320px;max-width:100%" placeholder="原因（必填，例：名字不对、名次打错）">' +
+      (team.length > 1 ? '<label><input type="checkbox"> 同一个奖项的 ' + team.length + ' 位一起退回</label>' : '') +
+      '<button class="danger">确定退回</button><button>不退回</button></div><p class="hint">会回到联课处老师那里改，主任再批准后重新出现在这里。</p></td>';
+    tr.parentNode.insertBefore(row, tr.nextSibling);
+    var inp = row.querySelector('input[type=text]'), cb = row.querySelector('input[type=checkbox]'), bs = row.querySelectorAll('button');
+    inp.focus();
+    bs[1].addEventListener('click', function () { row.parentNode.removeChild(row); });
+    bs[0].addEventListener('click', function () {
+      if (!inp.value.trim()) { msg('err', '退回要写原因'); inp.focus(); return; }
+      var pick = cb && cb.checked ? team : [r];
+      bs[0].disabled = true;
+      call('discReturn', { items: pick.map(function (x) { return { id: x.id, up: x.up }; }), why: inp.value, year: X.year }).then(function (v) {
+        if (!v.ok) { bs[0].disabled = false; notSaved(v); return; }
+        pick.forEach(function (x) { delete S.edits[x.id]; });   // 其它已经勾的留着
+        X = v.view; discPaint(); msg('ok', '✔ 已退回 ' + v.returned + ' 笔给联课处');
+      }).catch(function (e) { bs[0].disabled = false; fail(e); });
+    });
+  }
+
+  /** 取消打勾：在那一行填原因，再按一次确定 */
+  function discAskUndo(b) {
+    var td = b.parentNode, id = b.dataset.un, r = X.done.filter(function (x) { return x.id === id; })[0];
+    td.innerHTML = '<input type="text" maxlength="200" style="width:150px" placeholder="原因（必填）"> <button class="danger">确定取消</button> <button>不取消</button>';
+    var inp = td.querySelector('input'), bs = td.querySelectorAll('button');
+    inp.focus();
+    bs[1].addEventListener('click', discRows);
+    bs[0].addEventListener('click', function () {
+      if (!inp.value.trim()) { msg('err', '取消打勾要写原因'); inp.focus(); return; }
+      bs[0].disabled = true;
+      call('discUnmark', { id: id, up: r.up, why: inp.value, year: X.year }).then(function (v) {
+        if (!v.ok) { bs[0].disabled = false; notSaved(v); return; }
+        X = v.view; discPaint(); msg('ok', '✔ 已取消，' + r.sid + ' 回到「还没输入」');
+      }).catch(function (e) { bs[0].disabled = false; fail(e); });
+    });
+  }
+</script>

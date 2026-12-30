@@ -1,0 +1,54 @@
+<script>
+/* 外面的 <script> 只是为了让 Google 的 HTML 检查通过；include_ 会拿掉它，内容放进 AppPage 的 <script> 里 */
+  /* ==================== 统计（JsDash，只放在 ?page=dash） ====================
+     主任批了多少大功 / 小功 / 优点、训导处输入了多少；下面每场比赛一行，按一下展开看学生。只看，不能改 */
+
+  var H = null, HO = false, HOPEN = {};
+
+  function drawDash(year) {
+    call('dashLoad', { year: year || '' }).then(function (d) { H = d; HOPEN = {}; dashPaint(); }).catch(fail);
+  }
+
+  /** 进度条：长度 = 已输入的比例；旁边一定有数字，不只靠颜色 */
+  function meter(done, all) {
+    return '<div class="meter" role="img" aria-label="已输入 ' + done + '，共 ' + all + '"><i style="width:' + (all ? Math.round(done / all * 100) : 0) + '%"></i></div>';
+  }
+  function tile(label, all, done, unit) {
+    return '<div class="tile"><div class="hint">' + label + '</div><div class="big">' + all + '<small> ' + unit + '</small></div>' + meter(done, all) +
+      '<div class="hint">训导处已输入 ' + done + ' · 还没 ' + (all - done) + '</div></div>';
+  }
+
+  function dashPaint() {
+    var s = H.sum, need = s.done.n + s.todo.n;
+    $('view').innerHTML = '<div class="card"><div class="row"><h3 style="margin:0">主任批准的奖励</h3><span>比赛年份 <select id="hy">' + opts(H.years, H.year) + '</select></span><span class="sp"></span><button id="hr">重新载入</button></div>' +
+      '<div class="tiles">' + tile('大功', s.all.a, s.done.a, '个') + tile('小功', s.all.b, s.done.b, '个') + tile('优点', s.all.c, s.done.c, '个') + tile('要输入的记录', need, s.done.n, '笔') + '</div>' +
+      '<p class="hint">已批准 ' + s.all.n + ' 笔，' + s.students + ' 位学生' + (s.zero ? '（其中 ' + s.zero + ' 笔照对照表没有奖励，不用输入）' : '') +
+      ' · 待审批 ' + s.pending + ' 笔 · 不给奖励 ' + s.noReward + ' 笔' + (s.back ? ' · <span class="bad">被退回、等老师改 ' + s.back + ' 笔</span>（看「记录 › 只看被退回的」）' : '') + '</p></div>' +
+      '<div class="card"><div class="row"><h3 style="margin:0">每场比赛</h3><label><input type="checkbox" id="ho"' + (HO ? ' checked' : '') + '> 只看训导处还没输入完的</label><span class="hint" id="hn"></span></div><div id="hl"></div></div>';
+    on('hy', 'change', function () { drawDash($('hy').value); });
+    on('hr', 'click', function () { drawDash(H.year); });
+    on('ho', 'change', function () { HO = $('ho').checked; dashRows(); });
+    dashRows();
+  }
+
+  function dashRows() {
+    var list = H.list.filter(function (c) { return !HO || c.todo; });
+    $('hn').textContent = '共 ' + list.length + ' 场';
+    $('hl').innerHTML = list.length ? '<div class="tbl"><table><thead><tr><th>比赛</th><th>比赛日期</th><th>级别</th><th class="num">批准</th><th class="num">大功</th><th class="num">小功</th><th class="num">优点</th><th>训导处输入</th></tr></thead><tbody>' +
+      list.map(function (c) {
+        var need = c.done + c.todo, open = HOPEN[c.id];
+        return '<tr><td class="wrap"><button class="linkbtn" data-ho="' + esc(c.id) + '" aria-expanded="' + !!open + '">' + (open ? '▾ ' : '▸ ') + esc(c.name) + '</button></td><td>' + esc(c.date) + '</td><td>' + esc(c.level) + '</td>' +
+          '<td class="num">' + c.all.n + '</td><td class="num">' + c.all.a + '</td><td class="num">' + c.all.b + '</td><td class="num">' + c.all.c + '</td>' +
+          '<td>' + (!need ? '<span class="muted">不用输入</span>' : (c.todo ? '<span class="warn">' + c.done + ' / ' + need + '，还没 ' + c.todo + '</span>' : '<span class="good">✔ 全部已输入</span>') + meter(c.done, need)) + '</td></tr>' +
+          (open ? '<tr><td colspan="8">' + dashRecs(c) + '</td></tr>' : '');
+      }).join('') + '</tbody></table></div>' : '<p class="hint">' + (HO ? '✔ 训导处全部都输入好了。' : H.year + ' 年还没有批准的记录。') + '</p>';
+    all('[data-ho]', $('hl')).forEach(function (b) { b.addEventListener('click', function () { HOPEN[b.dataset.ho] = !HOPEN[b.dataset.ho]; dashRows(); }); });
+  }
+
+  function dashRecs(c) {
+    return '<table><thead><tr><th>学号</th><th>姓名</th><th>班级</th><th>项目</th><th>核准奖励</th><th>批准者</th><th>训导处</th></tr></thead><tbody>' + c.recs.map(function (r) {
+      return '<tr><td>' + txt(r.sid) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.cls) + '</td><td class="wrap">' + esc(r.item) + ' · ' + esc(r.rank) + '</td><td>' + esc(r.text) + '</td><td>' + esc(r.okBy) + ' <span class="hint">' + esc(r.okAt) + '</span></td><td>' +
+        (r.state === 'done' ? '<span class="good">✔ 已输入</span> <span class="hint">' + esc(r.at) + ' · ' + esc(r.by) + '</span>' : r.state === 'todo' ? '<span class="warn">还没输入</span>' : '<span class="muted">不用输入</span>') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+</script>
