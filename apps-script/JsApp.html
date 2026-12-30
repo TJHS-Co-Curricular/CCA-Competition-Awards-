@@ -205,7 +205,7 @@
       '<label>英文名</label><input id="een" type="text" maxlength="150" class="full" value="' + esc(v.en) + '">' +
       '<label>别名</label><input id="eal" type="text" maxlength="200" class="full" placeholder="其它常见写法，用「、」分开（可空）" value="' + esc(v.alias) + '">' +
       '<label>类型</label><input id="ety" type="text" maxlength="30" placeholder="例：学术、体育、艺术（可空）" value="' + esc(v.type) + '"></div>' +
-      '<p class="hint">名称不要写年份和届数（「2027 第13届」由比赛自动组合）。' + (e && e.comps.length ? '<b>改了中文名，这个赛事每一届比赛的全名都会跟着改（已锁住的年份不改）。</b>' : '') + '</p><div id="evEx"></div>' +
+      '<p class="hint">名称不要写年份和届数（「2027 第13届」由比赛自动组合）。' + (e && e.comps.length ? '<b>改了中文名，这个赛事每一届比赛的全名都会跟着改（已锁住的年份也会）。</b>' : '') + '</p><div id="evEx"></div>' +
       '<div class="row"><button class="main" id="evSave">保存赛事</button><button id="evCancel">取消</button>' +
       (e ? '<span class="sp"></span><input id="evVoidWhy" type="text" maxlength="200" style="width:220px" placeholder="作废原因（必填）"><button class="danger" id="evVoid">作废赛事</button>' : '') + '</div>' +
       (e ? '<p class="hint">作废 = 删除：不会真的删，之后搜索不到。只有还没有得奖学生的赛事（登记错的）才可以作废。</p>' : '') + '</div>';
@@ -230,7 +230,7 @@
         if (!r.ok) { showMissing($('evEx'), r.missing); if (r.errors && r.errors.length) notSaved(r); else msg('', ''); return; }
         delete S.edits.evt;
         var id = e ? e.id : r.id;
-        msg('ok', e ? (r.saved ? '✔ 已保存赛事 ' + id + (r.renamed ? '；' + r.renamed + ' 届比赛的全名跟着改了' : '') + (r.kept ? '；' + r.kept + ' 届在已锁住的年份，全名不改' : '') : '没有改动') : '✔ 已新增赛事 ' + id + '，请登记这一届比赛');
+        msg('ok', e ? (r.saved ? '✔ 已保存赛事 ' + id + (r.renamed ? '；' + r.renamed + ' 届比赛的全名跟着改了' : '') : '没有改动') : '✔ 已新增赛事 ' + id + '，请登记这一届比赛');
         SR.q = $('ezh').value; box.innerHTML = ''; $('q').value = SR.q;
         call('evtSearch', SR.q).then(function (d) {
           SR.list = d.list; SR.locks = d.locks; drawHits();

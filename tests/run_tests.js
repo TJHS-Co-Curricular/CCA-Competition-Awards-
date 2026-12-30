@@ -659,9 +659,9 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('年份锁：看资料照常，每一页都知道锁住', LK.test(view().lock) && ap().awards.length === 1 && LK.test(dir().lock) && as(T, () => ctx.compList({})).list.find(c => c.id === C).locked === true &&
     as(B, () => ctx.dirQueue()).list.find(c => c.id === C).locked === true && ev().comps.find(c => c.id === C).locked === true && as(T, () => ctx.enterInit()).locks.list.join() === Y);
   ok('年份锁：别的年份照常可以登记、审批页不显示锁住', app(C0).ok && !as(T, () => ctx.compGet(C0)).lock);
-  let e1 = ev(), r = as(T, () => ctx.evtUpdate({ id: E, token: e1.token, zh: '年份锁测试杯（新）', en: '', alias: '', type: '', explain: {} }));
+  const e1 = ev(), r = as(T, () => ctx.evtUpdate({ id: E, token: e1.token, zh: '年份锁测试杯（新）', en: '', alias: '', type: '', explain: {} }));
   const nameOf = id => ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === id)['全名'];
-  ok('年份锁：改赛事名 → 锁住年份的比赛全名不改，其它年份照改', r.ok && r.kept === 1 && r.renamed === 1 && !/新/.test(nameOf(C)) && /（新）$/.test(nameOf(C0)), r);
+  ok('年份锁：改赛事名 → 锁住年份的比赛全名也跟着改（维护者定 2026-12-30）', r.ok && r.renamed === 2 && /（新）$/.test(nameOf(C)) && /（新）$/.test(nameOf(C0)), r);
   ok('年份锁：对照表、周会不分年份，不锁', as(ADM, () => ctx.tabSave({ kind: 'meetings', adds: [{ '名称': '锁住时加的周会', '日期': '5.1.2027' }] })).ok && ctx.tbl_(ss, 'meetings').list.some(m => m['日期'] === '2027-01-05'));
   years([Y, '开放']);
   ok('年份锁：解锁后又可以改', app(C, { 'Sites': true }, { appId: P, token: ap().token }).ok);
@@ -669,8 +669,7 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ctx.__noSet = true; CACHE.clear();
   const own = f => quiet(() => as(OWNER, f)), b5 = snap();
   ok('年份锁：接上了但读不到 → 先不能保存，说明原因；看资料照常', /先不能保存.*没有权限/.test(why(quiet(() => quick(OWNER)))) && own(() => ctx.compGet(C)).apps.length === 1 && own(() => ctx.compList({})).list.length > 0);
-  e1 = own(() => ctx.evtSearch('年份锁测试')).list.find(e => e.id === E);
-  ok('年份锁：读不到时改赛事中文名也先不行', /先不能保存/.test(why(own(() => ctx.evtUpdate({ id: E, token: e1.token, zh: '年份锁测试杯（再改）', en: '', alias: '', type: '', explain: {} })))) && snap() === b5);
+  ok('年份锁：读不到时一格都没写', snap() === b5);
   ctx.__noSet = false;
 
   // 共用格式版本

@@ -76,7 +76,7 @@ function evtWrite_(ss, t, f, res, explain, who, now, logs) {
  * 编辑赛事：中文名、英文名、别名、类型（维护者要求 2026-12-28）
  * 检查和新增一样：和别的赛事名字一样挡下，相似要填说明（不自动合并）。
  * 中文名改了：这个赛事每一届比赛的「全名」跟着改（全名 = 年份 + 届数 + 赛事名），修改记录写旧 → 新。
- * 年份锁：锁住年份的比赛全名不改（kept = 几届）；读不到年份锁 → 有比赛要跟着改时先不让保存。
+ * 赛事不跟年份锁：锁住年份的比赛全名也跟着改（维护者定 2026-12-30）。
  * @param p {id, token, zh, en, alias, type, explain}
  */
 function evtUpdate(p) {
@@ -95,17 +95,10 @@ function evtUpdate(p) {
     var others = t.list.filter(function (x) { return x['赛事ID'] !== e['赛事ID']; });
     var res = checkEvent_({ zh: f.zh, en: f.en, alias: f.alias, events: others, keep: evtNames_(e), explain: p.explain });
     if (!res.ok) return { ok: false, errors: res.errors, missing: res.missing };
-    var now = nowText_(), logs = [], cs = null, ren = [], kept = 0;
+    var now = nowText_(), logs = [], cs = null, ren = [];
     if (vals['中文名'] !== undefined) {
       cs = tbl_(ss, 'comps');
       ren = cs.list.filter(function (c) { return c['赛事ID'] === e['赛事ID'] && compName_(c['年份'], c['届数'], f.zh) !== c['全名']; });
-      if (ren.length) {
-        var lks = yearLocks_(ss);
-        if (lks.error) return { ok: false, errors: [yearLockWhy_(ss, ren[0]['年份'])] };
-        var n0 = ren.length;
-        ren = ren.filter(function (c) { return lks.list.indexOf(c['年份']) < 0; });
-        kept = n0 - ren.length;
-      }
     }
     vals['更新时间'] = now;
     writeCells_(t, [{ row: e._row, vals: vals }]);
@@ -119,7 +112,7 @@ function evtUpdate(p) {
     SpreadsheetApp.flush();
     cacheBump_();
     auditMany_(ss, who.email, logs);
-    return { ok: true, saved: diff.length, renamed: ren.length, kept: kept };
+    return { ok: true, saved: diff.length, renamed: ren.length };
   });
 }
 
