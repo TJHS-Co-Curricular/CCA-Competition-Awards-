@@ -15,7 +15,7 @@ var ST_FIXED = [ST.approved, ST.submitted, ST.done, ST.noReward];
 /** 待审批清单：每场比赛一行，有异常的置顶 */
 function dirQueue() {
   requireApprove_();
-  var ss = ssActive_(), d = loadData_(ss), table = rewardRows_(tbl_(ss, 'rewards').list), cap = capOf_(ss);
+  var ss = ssActive_(), d = loadData_(ss), table = rewardRows_(tbl_(ss, 'rewards').list), cap = capOf_(ss), locks = yearLocks_(ss);
   var aw = byId_(d.awards.list, '奖项ID'), by = {};
   d.recs.list.forEach(function (r) { if (r['比赛ID']) (by[r['比赛ID']] = by[r['比赛ID']] || []).push(r); });
   var list = d.comps.list.filter(function (c) { return (by[c['比赛ID']] || []).some(function (r) { return r['状态'] === ST.pending; }); }).map(function (c) {
@@ -23,7 +23,7 @@ function dirQueue() {
     var flagged = pend.filter(function (r) { return an[r['记录ID']].length; }).length;
     return { id: c['比赛ID'], name: c['全名'], year: c['年份'], date: dmy_(c['比赛日期']), level: c['级别'], pending: pend.length,
       students: pend.map(function (r) { return r['学号']; }).filter(function (s, i, all) { return all.indexOf(s) === i; }).length,
-      flagged: flagged, since: dmy_(pend.reduce(function (m, r) { return !m || r['更新时间'] < m ? r['更新时间'] : m; }, '').slice(0, 10)), count: statusCount_(rs) };
+      flagged: flagged, locked: locks.list.indexOf(c['年份']) >= 0, since: dmy_(pend.reduce(function (m, r) { return !m || r['更新时间'] < m ? r['更新时间'] : m; }, '').slice(0, 10)), count: statusCount_(rs) };
   }).sort(function (a, b) { return (b.flagged ? 1 : 0) - (a.flagged ? 1 : 0) || (a.since < b.since ? -1 : 1); });
   return { list: list };
 }
@@ -91,7 +91,7 @@ function dirView_(ss, id, want) {
       pending: mine.reduce(function (n, w) { return n + w.pending; }, 0), flagged: mine.reduce(function (n, w) { return n + w.flagged; }, 0) };
   }).filter(function (x) { return x.awards.length; })
     .sort(function (x, y) { return (y.flagged ? 1 : 0) - (x.flagged ? 1 : 0) || (y.pending ? 1 : 0) - (x.pending ? 1 : 0) || (x.id < y.id ? -1 : 1); });
-  return { comp: { id: id, name: c['全名'], year: c['年份'], date: dmy_(c['比赛日期']), host: c['主办方'], level: c['级别'], levelBy: c['级别审批人'], levelAt: dmy_(c['级别时间']), yearWhy: c['年份说明'] },
+  return { lock: yearLockWhy_(ss, c['年份']), comp: { id: id, name: c['全名'], year: c['年份'], date: dmy_(c['比赛日期']), host: c['主办方'], level: c['级别'], levelBy: c['级别审批人'], levelAt: dmy_(c['级别时间']), yearWhy: c['年份说明'] },
     level: level, fixed: fixed, levels: activeNames_(ss, 'levels'), apps: apps, awards: awards, count: statusCount_(rs), token: compToken_(c, rs) };
 }
 
@@ -105,6 +105,7 @@ function dirApprove(p) {
   return withLock_(function () {
     var d = loadData_(ss), c = byId_(d.comps.list, '比赛ID')[p.compId];
     if (!c) return { ok: false, errors: ['找不到比赛，请重新载入'] };
+    var lk = yearLockWhy_(ss, c['年份']); if (lk) return { ok: false, errors: [lk] };
     var rs = d.recs.list.filter(function (r) { return r['比赛ID'] === c['比赛ID']; });
     if (compToken_(c, rs) !== p.token) return { ok: false, errors: ['这场比赛在你打开之后有改动（老师刚改过或另一位刚审批），请按「重新载入」再审批'] };
     var level = pickName_(activeNames_(ss, 'levels').concat(c['级别'] ? [c['级别']] : []), p.level), fixed = !!c['级别'] && rs.some(function (r) { return ST_FIXED.indexOf(r['状态']) >= 0; });
@@ -167,6 +168,7 @@ function dirReturn(p) {
   return withLock_(function () {
     var d = loadData_(ss), c = byId_(d.comps.list, '比赛ID')[p.compId];
     if (!c) return { ok: false, errors: ['找不到比赛，请重新载入'] };
+    var lk = yearLockWhy_(ss, c['年份']); if (lk) return { ok: false, errors: [lk] };
     var rs = d.recs.list.filter(function (r) { return r['比赛ID'] === c['比赛ID']; });
     if (compToken_(c, rs) !== p.token) return { ok: false, errors: ['这场比赛在你打开之后有改动，请按「重新载入」'] };
     var pick = rs.filter(function (r) { return r['状态'] === ST.pending && (!p.ids || !p.ids.length || p.ids.indexOf(r['记录ID']) >= 0); });

@@ -27,10 +27,11 @@ async function shot(browser, name, user, page, dark, width, act) {
   await p.waitForTimeout(300);
   if (act) await act(p);
   await p.waitForTimeout(300);
+  const old = await p.evaluate(() => { const t = document.body.innerText + Array.from(document.querySelectorAll('input:not([type=hidden]),textarea')).map(e => e.type === 'file' ? '' : ' ' + e.value + ' ' + e.placeholder).join(''); return (t.match(/\b\d{4}-\d{2}-\d{2}\b|\bA\d{5}\b/g) || []); });
   const wide = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
   await p.screenshot({ path: path.join(OUT, name + '.png'), fullPage: true });
   await p.close();
-  return { name, errs, wide };
+  return { name, errs, wide, old };
 }
 
 (async () => {
@@ -59,7 +60,7 @@ async function shot(browser, name, user, page, dark, width, act) {
     res.push(await shot(browser, '0a-quick' + s, T, '', dark, 1280, async p => {
       await p.click('#wStart'); await p.waitForTimeout(400); await p.selectOption('#pk', '联课团体'); await p.selectOption('#pclub', 'A01');
       await p.fill('#qq', '测试数学'); await p.click('#qqGo'); await p.waitForTimeout(400); await p.click('[data-qev="0"]'); await p.waitForTimeout(200);
-      await p.selectOption('#qc', 'new'); await p.fill('#qd', '2026-09-01'); await p.fill('#qh', '测试主办');
+      await p.selectOption('#qc', 'new'); await p.fill('#qd', '01.09.' + ctx.thisYear_()); await p.fill('#qh', '测试主办');
       await p.selectOption('[data-qk="0"] [data-f="名次类别"]', '第1名'); await p.fill('[data-qk="0"] [data-f="组别项目"]', '合唱'); await p.fill('[data-qk="0"] [data-f="奖状原文"]', '冠军');
       await p.fill('[data-qk="0"] [data-ids]', 'A10044 A10045 A99999'); await p.click('[data-qk="0"] [data-qchk]'); await p.waitForTimeout(400); await p.click('#qMore');
     }));
@@ -78,6 +79,17 @@ async function shot(browser, name, user, page, dark, width, act) {
   res.push(await shot(browser, '8-admin-set', ADM, 'admin', false, 1280));
   res.push(await shot(browser, '9-admin-import', ADM, 'admin', false, 1280, async p => { await p.click('[data-tab="import"]'); await p.fill('#imT', '全国测试数学比赛\n州际测试科学展\tState Test Science Fair\n州际测试科学展览'); await p.click('#imP'); await p.waitForTimeout(400); }));
   res.push(await shot(browser, 'm-comp', T, '', false, 390, async p => { await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(500); }));
+  // 年份锁：锁住今年再看一次（登记表单、比赛页、记录、审批）
+  ctx.__books['TESTTESTTESTTESTTESTTEST']['年份'] = [['年份', '状态', '操作人', '时间', '原因'], [ctx.thisYear_(), '锁住', '', '', '']];
+  const open12 = async p => { await p.locator('[data-open]:has-text("第12届")').first().click(); await p.waitForTimeout(500); };
+  const { CACHE } = require('./run_tests.js'); CACHE.clear();
+  for (const [s, dark, w] of [['', false, 1280], ['-dark', true, 1280], ['-m', false, 390]]) {
+    res.push(await shot(browser, 'k1-comp' + s, T, '', dark, w, open12));
+    res.push(await shot(browser, 'k2-list' + s, T, 'list', dark, w));
+    res.push(await shot(browser, 'k3-approve' + s, B, 'approve', dark, w, click('[data-dir]')));
+    res.push(await shot(browser, 'k4-newcomp' + s, T, '', dark, w, click('[data-newc]')));
+  }
+  res.push(await shot(browser, 'k5-meetings', ADM, 'admin', false, 1280, async p => { await p.click('[data-tab="meetings"]'); await p.waitForTimeout(300); await p.click('#tMore'); }));
   await browser.close();
-  res.forEach(r => console.log(r.name.padEnd(20), r.errs.length ? '错误：' + r.errs.join(' | ') : '无错误', r.wide ? '（要左右拉）' : ''));
+  res.forEach(r => console.log(r.name.padEnd(20), r.errs.length ? '错误：' + r.errs.join(' | ') : '无错误', r.wide ? '（要左右拉）' : '', r.old.length ? '（旧写法：' + r.old.slice(0, 5).join(' ') + '）' : ''));
 })();

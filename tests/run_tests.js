@@ -43,7 +43,7 @@ const PROPS = {}, CACHE = new Map();
 const DIR = { 'boss@test.tjhs': '测试主任（通讯录）', 't1@test.tjhs': '测试老师（通讯录）' };
 const tplObj = (f, extra) => { const o = Object.assign({ file: f, setTitle(t) { o.title = t; return o; }, addMetaTag() { return o; }, setFaviconUrl(u) { o.fav = u; return o; } }, extra); return o; };
 const ctx = {
-  SpreadsheetApp: { getActive: () => ss, ProtectionType: { SHEET: 'S' }, flush() {}, getUi: () => ({ alert() {}, createMenu: () => ({ addItem() { return this; }, addToUi() {} }) }) },
+  SpreadsheetApp: { getActive: () => ss, ProtectionType: { SHEET: 'S' }, flush() {}, getUi: () => ({ alert(t) { ctx.__alert = t; }, createMenu: () => ({ addItem(n, fn) { (ctx.__menu = ctx.__menu || {})[n] = fn; return this; }, addToUi() {} }) }) },
   Session: { getActiveUser: () => ({ getEmail: () => ctx.__user }), getEffectiveUser: () => ({ getEmail: () => ctx.__effective || OWNER }) },
   Utilities: { base64Decode: s => Array.from(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b).toString('base64'), newBlob: (b, m, n) => ({ b, m, n }), formatDate: (d, tz, f) => { const s = new Date(d.getTime() + 8 * 3600e3).toISOString(); return (f || 'yyyy-MM-dd HH:mm:ss').replace('yyyy', s.slice(0, 4)).replace('MM', s.slice(5, 7)).replace('dd', s.slice(8, 10)).replace('HH', s.slice(11, 13)).replace('mm', s.slice(14, 16)).replace('ss', s.slice(17, 19)); } },
   LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -65,7 +65,12 @@ const ctx = {
   Sheets: { Spreadsheets: { Values: { get: (id, range) => {
     const tab = String(range).replace(/^'|'$/g, '');
     if (tab === '权限') { ctx.__centralReads++; if (!ctx.__central) throw new Error('没有权限'); return { values: ctx.__central }; }
-    const b = ctx.__books[id]; if (!b || !b[tab]) throw new Error('读不到 ' + id + ' ' + tab); return { values: b[tab] };
+    if (tab === '设定' && ctx.__noSet) throw new Error('没有权限');
+    if (tab === '年份') ctx.__yearReads = (ctx.__yearReads || 0) + 1;
+    const b = ctx.__books[id];
+    if (!b && tab === '设定') return { values: [['项目', '值']] };   // 只测权限的应用中心：没写格式版本 = 1
+    if (b && !b[tab]) throw new Error("Unable to parse range: '" + tab + "'");
+    if (!b || !b[tab]) throw new Error('读不到 ' + id + ' ' + tab); return { values: b[tab] };
   } } } },
   // 假的云端硬盘：只记下建立的文件
   Drive: { Files: {
@@ -73,7 +78,7 @@ const ctx = {
     get: id => { if (!ctx.__files[id]) throw new Error('没有这个文件'); return { id, mimeType: ctx.__files[id].meta.mimeType, trashed: false }; }
   }, Permissions: { list: () => ({ permissions: ctx.__perms }) } },
   UrlFetchApp: { fetch: url => { const id = /files\/([^?]+)/.exec(url)[1]; const f = ctx.__files[decodeURIComponent(id)]; return { getResponseCode: () => f ? 200 : 404, getContent: () => f ? f.blob.b : [] }; } },
-  ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/a/macros/test/s/T/exec' }), getOAuthToken: () => 'tok' },
+  ScriptApp: { AuthMode: { FULL: 'FULL' }, AuthorizationStatus: { REQUIRED: 'REQUIRED' }, getAuthorizationInfo: () => ({ getAuthorizationStatus: () => (ctx.__needAuth ? 'REQUIRED' : 'NOT_REQUIRED'), getAuthorizationUrl: () => 'https://script.google.com/auth/test' }), getService: () => ({ getUrl: () => 'https://script.google.com/a/macros/test/s/T/exec' }), getOAuthToken: () => 'tok' },
   console, Buffer, __user: '', __effective: OWNER, __dirDown: false, __dirCalls: 0, __central: null, __centralReads: 0, __books: {}, __files: {}, __fileN: 0, __perms: []
 };
 vm.createContext(ctx);
@@ -88,7 +93,7 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
 /* ===== 1. 规矩检查（每个项目都留着；lang-apps-script.md） ===== */
 {
   // 网页叫得到所有不以 _ 结尾的函数 → 头 3 行要检查身份；公开函数要列在这里
-  const PUBLIC_OK = ['doGet', 'onOpen', 'appMenuInit'];   // appMenuInit 头一行就 requireAdmin_()
+  const PUBLIC_OK = ['doGet', 'onOpen', 'appMenuInit', 'appMenuAuth'];   // appMenuInit、appMenuAuth 头一行就 requireAdmin_()
   const bad = [];
   for (const f of gsFiles) {
     const s = fs.readFileSync(path.join(SRC, f), 'utf8');
@@ -602,7 +607,109 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('锁：新分页也都受保护', ss.getSheets().every(s => s.prot));
 }
 
+/* ===== 8. 年份锁、共用格式版本、检查 / 更新授权、统一写法（维护者定 2026-12-30） ===== */
+{
+  const quiet = fn => { const e = console.error; console.error = () => {}; try { return fn(); } finally { console.error = e; } };
+  const T = 't1@test.tjhs', B = 'boss@test.tjhs', ADM = 'adm@test.tjhs', book = ctx.__books['TESTTESTTESTTESTTESTTEST'], CU = ctx.readSettings_(ss)['统一权限试算表'];
+  const Y = ctx.thisYear_(), Y0 = String(+Y - 1), LK = new RegExp(Y + ' 年已经锁住'), why = r => (r.errors || []).join();
+  const years = (...l) => { if (l.length) book['年份'] = [['原因', '年份', '状态', '操作人', '时间']].concat(l.map(x => ['', x[0], x[1], '', ''])); else delete book['年份']; CACHE.clear(); };   // 栏的顺序故意不同：要照标题读
+  const fmt = v => { book['设定'] = book['设定'].filter(r => r[0] !== '共用格式版本').concat(v ? [['共用格式版本', v, '']] : []); CACHE.clear(); };
+  const F = o => Object.assign({ '个人团体': '团体', '组别项目': '年份锁项目', '名次类别': '第1名', '奖状原文': '冠军', '奖状数': 1, '奖杯数': 0, '奖牌数': 0 }, o);
+  const E = as(T, () => ctx.evtCreate({ zh: '年份锁测试杯' })).id, ev = () => as(T, () => ctx.evtSearch('年份锁测试')).list.find(e => e.id === E);
+  const mk = (year, session, date) => as(T, () => ctx.compCreate({ eventId: E, year, session, date: date || '05.03.' + year, host: '测试主办', explain: { year: '补记往年' } }));
+  const C = mk(Y, '1').id, C0 = mk(Y0, '').id;
+  const app = (comp, f, o) => as(T, () => ctx.appSave(Object.assign({ compId: comp, f: Object.assign({ '申请类型': '联课团体', '学会代码': 'A01', '接收日期': '06.03.' + Y, '是否颁奖': false }, f) }, o)));
+  const award = (comp, appId, o) => as(T, () => ctx.awardSave(Object.assign({ compId: comp, appId, f: F(), ids: '10030 a10031@test.tjhs' }, o)));
+  const P = app(C).appId, r0 = award(C, P), J = r0.awardId;
+  ok('准备：没锁时可以登记；学号打 5 个数字、学校邮箱都认得', r0.ok && r0.added === 2 && ctx.tbl_(ss, 'recs').list.filter(x => x['奖项ID'] === J).map(x => x['学号']).join() === 'A10030,A10031', r0);
+  ok('日期：比赛打 05.03.年，存 年-03-05', ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === C)['比赛日期'] === Y + '-03-05');
+
+  years(); ok('年份锁：应用中心还没有「年份」分页 = 没有锁', JSON.stringify(ctx.yearLocks_(ss)) === '{"list":[],"error":""}');
+  years([Y, '锁住'], [Y, '开放'], [Y0, '开放'], ['总数', '锁住']);
+  ok('年份锁：只认「锁住」的年份，同一年只认第一行', ctx.yearLocks_(ss).list.join() === Y);
+  ctx.__yearReads = 0; ctx.cacheBump_(); ctx.yearLocks_(ss); ctx.yearLocks_(ss);
+  ok('年份锁：1 分钟内不重复读（保存过也一样）', ctx.__yearReads === 0);
+
+  const snap = () => JSON.stringify(ss.getSheets().map(s => s.data)) + Object.keys(ctx.__files).length;
+  const view = () => as(T, () => ctx.compGet(C)), ap = () => view().apps.find(x => x.id === P), aw = () => ap().awards.find(x => x.id === J), dir = () => as(B, () => ctx.dirComp({ compId: C, level: '州级' }));
+  const quick = (u, o) => as(u, () => ctx.quickSave(Object.assign({ app: { '申请类型': '联课团体', '学会代码': 'A01', '接收日期': '06.03.' + Y }, event: { id: E }, comp: { id: C }, awards: [{ f: F({ '组别项目': '一页锁' }), ids: '10032' }] }, o)));
+  const cases = [
+    ['登记新的一届', () => mk(Y, '9')],
+    ['新增申请', () => app(C, { '学会代码': 'B02' })],
+    ['修改申请', () => app(C, { 'Sites': true }, { appId: P, token: ap().token })],
+    ['作废申请', () => as(T, () => ctx.appVoid({ appId: P, token: ap().token, why: 'x' }))],
+    ['新增奖项', () => award(C, P, { f: F({ '组别项目': '另一个' }) })],
+    ['修改奖项', () => award(C, P, { awardId: J, token: aw().token, f: F({ '奖杯数': 2 }), ids: '' })],
+    ['作废学生', () => as(T, () => ctx.recVoid({ awardId: J, token: aw().token, all: true, why: 'x' }))],
+    ['照申请表登记（现有的一届）', () => quick(T)],
+    ['照申请表登记（新赛事 + 新的一届）', () => quick(T, { event: { zh: '完全不同的锁定赛' }, comp: { year: Y, session: '1', date: '05.03.' + Y, host: '测试' } })],
+    ['上传附件', () => as(T, () => ctx.fileUpload({ target: 'award', id: J, kind: '照片', mime: 'image/jpeg', b64: 'AAAA' }))],
+    ['主任批准', () => as(B, () => ctx.dirApprove({ compId: C, level: '州级', token: dir().token, items: dir().awards[0].recs.map(x => ({ id: x.id })) }))],
+    ['主任退回', () => as(B, () => ctx.dirReturn({ compId: C, token: dir().token, why: 'x' }))],
+    ['作废赛事', () => as(T, () => ctx.evtVoid({ id: E, token: ev().token, why: 'x' })), true],
+    ['系统账号也一样（照申请表登记）', () => quick(OWNER)]
+  ];
+  // 作废赛事本来就因为有学生挡下，另外用一个没有学生的赛事试
+  years(); const E2 = as(T, () => ctx.evtCreate({ zh: '空白赛事丙' })).id; as(T, () => ctx.compCreate({ eventId: E2, year: Y, session: '', date: '05.03.' + Y, host: '测试' }));
+  cases.push(['作废没有学生的赛事', () => as(T, () => ctx.evtVoid({ id: E2, token: ctx.evtToken_(ctx.tbl_(ss, 'events').list.find(e => e['赛事ID'] === E2)), why: 'x' }))]);
+  years([Y, '锁住']);
+  const b4 = snap();
+  for (const [n, fn] of cases) { const r = fn(); ok('年份锁：' + n + ' 挡下', !r.ok && LK.test(why(r)), r); }
+  ok('年份锁：挡下时一格都没写、没有留下文件', snap() === b4);
+  ok('年份锁：看资料照常，每一页都知道锁住', LK.test(view().lock) && ap().awards.length === 1 && LK.test(dir().lock) && as(T, () => ctx.compList({})).list.find(c => c.id === C).locked === true &&
+    as(B, () => ctx.dirQueue()).list.find(c => c.id === C).locked === true && ev().comps.find(c => c.id === C).locked === true && as(T, () => ctx.enterInit()).locks.list.join() === Y);
+  ok('年份锁：别的年份照常可以登记、审批页不显示锁住', app(C0).ok && !as(T, () => ctx.compGet(C0)).lock);
+  let e1 = ev(), r = as(T, () => ctx.evtUpdate({ id: E, token: e1.token, zh: '年份锁测试杯（新）', en: '', alias: '', type: '', explain: {} }));
+  const nameOf = id => ctx.tbl_(ss, 'comps').list.find(c => c['比赛ID'] === id)['全名'];
+  ok('年份锁：改赛事名 → 锁住年份的比赛全名不改，其它年份照改', r.ok && r.kept === 1 && r.renamed === 1 && !/新/.test(nameOf(C)) && /（新）$/.test(nameOf(C0)), r);
+  ok('年份锁：对照表、周会不分年份，不锁', as(ADM, () => ctx.tabSave({ kind: 'meetings', adds: [{ '名称': '锁住时加的周会', '日期': '5.1.2027' }] })).ok && ctx.tbl_(ss, 'meetings').list.some(m => m['日期'] === '2027-01-05'));
+  years([Y, '开放']);
+  ok('年份锁：解锁后又可以改', app(C, { 'Sites': true }, { appId: P, token: ap().token }).ok);
+  // 读不到
+  ctx.__noSet = true; CACHE.clear();
+  const own = f => quiet(() => as(OWNER, f)), b5 = snap();
+  ok('年份锁：接上了但读不到 → 先不能保存，说明原因；看资料照常', /先不能保存.*没有权限/.test(why(quiet(() => quick(OWNER)))) && own(() => ctx.compGet(C)).apps.length === 1 && own(() => ctx.compList({})).list.length > 0);
+  e1 = own(() => ctx.evtSearch('年份锁测试')).list.find(e => e.id === E);
+  ok('年份锁：读不到时改赛事中文名也先不行', /先不能保存/.test(why(own(() => ctx.evtUpdate({ id: E, token: e1.token, zh: '年份锁测试杯（再改）', en: '', alias: '', type: '', explain: {} })))) && snap() === b5);
+  ctx.__noSet = false;
+
+  // 共用格式版本
+  fmt('2');
+  quiet(() => throws('格式版本：比认得的大 → 权限当成读不到，挡下并说明原因', () => as(T, () => ctx.compGet(C)), /联课处老师、主任.*共用格式版本 2/));
+  ok('格式版本：打不开的页面也写出原因', quiet(() => /共用格式版本 2/.test(as(ADM, () => ctx.doGet({ parameter: { page: 'admin' } })).html) && /共用格式版本 2/.test(as(T, () => ctx.doGet({ parameter: {} })).html)));
+  ok('格式版本：系统账号照样进得去', !!own(() => ctx.setLoad()));
+  throws('格式版本：学生名单不照新格式抄', () => ctx.stuHead_(ss), /共用格式版本 2/);
+  throws('格式版本：学会名单不照新格式读', () => ctx.clubsFetch_(ctx.centralId_(CU)), /共用格式版本 2/);
+  ok('格式版本：学会名单照用上一次的', quiet(() => ctx.clubs_(ss)).length === 2);
+  fmt(''); ok('格式版本：没有写 = 1，照常', as(T, () => ctx.compGet(C)).comp.id === C);
+
+  // 检查 / 更新授权
+  years([Y, '锁住']); ctx.onOpen();
+  ok('授权：选单有「检查 / 更新授权」', ctx.__menu['检查 / 更新授权'] === 'appMenuAuth', ctx.__menu);
+  throws('授权：老师不能用', () => as(T, () => ctx.appMenuAuth()), /只有管理员/);
+  const auth = () => { quiet(() => as(OWNER, () => ctx.appMenuAuth())); return ctx.__alert; };
+  DIR[OWNER] = '测试系统账号'; let a = auth();
+  ok('授权：都好了 → 每样一行，提醒更新部署', /^授权都好了/.test(a) && !/✘/.test(a) && ['本系统试算表', '权限读得到', '年份锁：读得到（锁住：' + Y + '）', '学会名单：读得到（2 个学会）', '学生名单：读得到', '附件文件夹（云端硬盘）：读得到', '在网页看附件：可以', '✔ 学校通讯录', '新版本'].every(x => a.includes(x)), a);
+  delete DIR[OWNER]; a = auth();
+  ok('授权：通讯录没有这个账号 → 提醒，不算失败', /・ 学校通讯录：可以查，但里面没有/.test(a) && !/✘/.test(a), a);
+  ctx.__perms = [{ type: 'anyone', role: 'reader' }]; a = auth(); ctx.__perms = [];
+  ok('授权：附件文件夹被分享出去 → ✘', /✘ 附件文件夹：.*知道链接的人/.test(a), a);
+  ctx.__needAuth = true; a = auth(); ctx.__needAuth = false;
+  ok('授权：还没授权 → 给网址', /^授权还没完成/.test(a) && a.includes('https://script.google.com/auth/test'), a);
+  ctx.__noSet = true; a = auth(); ctx.__noSet = false;
+  ok('授权：读不到应用中心 → ✘（不会拿快取当成读得到）', /^授权好了，但有 ✘/.test(a) && /✘ 联课处应用中心的年份锁/.test(a), a);
+
+  // 统一写法
+  ok('学号：5 个数字、a 开头、学校邮箱都认得，存的一样', ['27001', 'a27001', ' A27001 ', 'a27001@tsunjin.edu.my'].every(x => ctx.sidNorm_(x) === 'A27001'));
+  ok('时间：显示 时:分，不显示秒', ctx.dmy_('2027-01-05 14:05:09') === '05.01.2027 14:05');
+  const htmls = fs.readdirSync(SRC).filter(f => f.endsWith('.html')).map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n');
+  const human = new Function(/function human\([\s\S]*?\n  \}/.exec(htmls)[0] + '; return human;')();
+  ok('写法：网页显示 日.月.年、时:分、学号 5 个数字；编号、学会代码不变', human('2027-01-05 14:05:09 A27001 测试') === '05.01.2027 14:05 27001 测试' && ['C2027-0001', 'J2027-00001', 'R2027-00001', 'P2027-0001', 'E0001', 'A01', 'a27001@test.tjhs'].every(x => human(x) === x));
+  ok('写法：不用浏览器的日期格', !/type="date"/.test(htmls));
+  years();
+}
+
 
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);
 if (fail) { console.log('\n失败：\n  ' + fails.join('\n  ')); process.exitCode = 1; }
-module.exports = { ctx, ss, as, OWNER, SRC };
+module.exports = { CACHE, ctx, ss, as, OWNER, SRC };

@@ -32,7 +32,24 @@
   function $(id) { return document.getElementById(id); }
   function all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function msg(kind, text) { $('msg').innerHTML = text ? '<div class="msg ' + kind + '">' + esc(text) + '</div>' : ''; if (text) window.scrollTo(0, 0); }
+  /** 给人看的写法（维护者定 2026-12-30）：2027-01-05 14:05:00 → 05.01.2027 14:05；A27001 → 27001。存的不变，后端 dateIn_ / sidNorm_ 换回来 */
+  function human(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2})?)?/g, function (m, y, mo, d, h, mi) { return d + '.' + mo + '.' + y + (h ? ' ' + h + ':' + mi : ''); })
+      .replace(/\bA(\d{5})\b/g, '$1');
+  }
+  /** 显示用：先换写法再转义 */
+  function txt(s) { return esc(human(s)); }
+  /** 只能看的原因（后端给的 lock；后端保存时会再检查一次） */
+  function lockBox(why) { return why ? '<div class="msg err">🔒 ' + txt(why) + '</div>' : ''; }
+  /** 登记表单：打的年份锁住了、或读不到年份锁 → 先写出来，不用填完才知道。locks = {list, error} */
+  function lockNote(locks, year) {
+    if (!locks) return '';
+    if (locks.error) return lockBox('现在读不到应用中心的年份锁，先不能保存，请等一下再试（' + locks.error + '）');
+    return locks.list.indexOf(String(year || '').trim()) >= 0 ? lockBox(String(year).trim() + ' 年已经锁住，不能登记') : '';
+  }
+  var LOCK_TAG = ' <span class="tag">🔒 已锁住</span>';
+  function msg(kind, text) { $('msg').innerHTML = text ? '<div class="msg ' + kind + '">' + txt(text) + '</div>' : ''; if (text) window.scrollTo(0, 0); }
   /** 所有后端呼叫都经过这里（前端不碰资料） */
   function call(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
@@ -55,7 +72,7 @@
   function showMissing(box, missing) {
     var keep = explainOf(box);
     box.innerHTML = missing && missing.length ? '<div class="warnbox"><b>⚠ 下面的情况要填写说明才能保存（填好再按一次保存）：</b>' + missing.map(function (w) {
-      return '<div style="margin-top:6px">' + esc(w.text) + '</div><textarea data-ex="' + esc(w.key) + '" rows="2" maxlength="200" placeholder="说明（例：补记往年的比赛）">' + esc(keep[w.key] || '') + '</textarea>';
+      return '<div style="margin-top:6px">' + txt(w.text) + '</div><textarea data-ex="' + esc(w.key) + '" rows="2" maxlength="200" placeholder="说明（例：补记往年的比赛）">' + esc(keep[w.key] || '') + '</textarea>';
     }).join('') + '</div>' : '';
   }
 

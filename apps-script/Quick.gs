@@ -58,6 +58,7 @@ function quickSave(p) {
       c = cpRes.errors.length ? null : compNewRow_(cpRes, e, sub('comp:'), who, now);
     }
     if (!c) return { ok: false, errors: errors, missing: missing };
+    var lk = yearLockWhy_(ss, c['年份']); if (lk) return { ok: false, errors: [lk] };
     // 3. 申请
     var f = af.f, one = f['申请类型'] === APP_KIND_ONE;
     var look = one && f['学号'] ? stuLookup_(ss, [f['学号']], c['年份']) : { look: {} };

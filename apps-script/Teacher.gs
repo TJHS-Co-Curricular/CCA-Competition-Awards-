@@ -31,12 +31,12 @@ function evtSearch(q) {
     return { e: e, score: score };
   }).filter(function (h) { return h.score > 0; });
   hits.sort(function (a, b) { return b.score - a.score || ((last[b.e['赛事ID']] || {})['建立时间'] || '').localeCompare((last[a.e['赛事ID']] || {})['建立时间'] || ''); });
-  var ty = thisYear_();
-  return { thisYear: ty, list: hits.slice(0, 20).map(function (h) {
+  var ty = thisYear_(), locks = yearLocks_(ss);
+  return { thisYear: ty, locks: locks, list: hits.slice(0, 20).map(function (h) {
     var e = h.e, l = last[e['赛事ID']];
     var mine = (comps[e['赛事ID']] || []).slice().sort(function (a, b) { return a['年份'] < b['年份'] ? 1 : -1; }).slice(0, 6);
     return { id: e['赛事ID'], zh: e['中文名'], en: e['英文名'], alias: e['别名'], type: e['类型'], token: evtToken_(e),
-      comps: mine.map(function (c) { return { id: c['比赛ID'], name: c['全名'], year: c['年份'], session: c['届数'], date: dmy_(c['比赛日期']), level: c['级别'] }; }),
+      comps: mine.map(function (c) { return { id: c['比赛ID'], name: c['全名'], year: c['年份'], session: c['届数'], date: dmy_(c['比赛日期']), level: c['级别'], locked: locks.list.indexOf(c['年份']) >= 0 }; }),
       // 建议「上一届 + 1」；年份一律建议今年，不从上一笔自动递增（开发方向第 9 节验收）
       suggest: { year: ty, session: l && l['届数'] ? String(+l['届数'] + 1) : '' } };
   }) };
@@ -76,6 +76,7 @@ function evtWrite_(ss, t, f, res, explain, who, now, logs) {
  * 编辑赛事：中文名、英文名、别名、类型（维护者要求 2026-12-28）
  * 检查和新增一样：和别的赛事名字一样挡下，相似要填说明（不自动合并）。
  * 中文名改了：这个赛事每一届比赛的「全名」跟着改（全名 = 年份 + 届数 + 赛事名），修改记录写旧 → 新。
+ * 年份锁：锁住年份的比赛全名不改（kept = 几届）；读不到年份锁 → 有比赛要跟着改时先不让保存。
  * @param p {id, token, zh, en, alias, type, explain}
  */
 function evtUpdate(p) {
@@ -94,28 +95,31 @@ function evtUpdate(p) {
     var others = t.list.filter(function (x) { return x['赛事ID'] !== e['赛事ID']; });
     var res = checkEvent_({ zh: f.zh, en: f.en, alias: f.alias, events: others, keep: evtNames_(e), explain: p.explain });
     if (!res.ok) return { ok: false, errors: res.errors, missing: res.missing };
-    var now = nowText_(), logs = [];
+    var now = nowText_(), logs = [], cs = null, ren = [], kept = 0;
+    if (vals['中文名'] !== undefined) {
+      cs = tbl_(ss, 'comps');
+      ren = cs.list.filter(function (c) { return c['赛事ID'] === e['赛事ID'] && compName_(c['年份'], c['届数'], f.zh) !== c['全名']; });
+      if (ren.length) {
+        var lks = yearLocks_(ss);
+        if (lks.error) return { ok: false, errors: [yearLockWhy_(ss, ren[0]['年份'])] };
+        var n0 = ren.length;
+        ren = ren.filter(function (c) { return lks.list.indexOf(c['年份']) < 0; });
+        kept = n0 - ren.length;
+      }
+    }
     vals['更新时间'] = now;
     writeCells_(t, [{ row: e._row, vals: vals }]);
     var note = res.warns.map(function (w) { return w.text + ' → 说明：' + trim_(p.explain[w.key]); }).join('；');
     logs.push({ action: '编辑赛事', id: e['赛事ID'], detail: diff.join('；') + (note ? '（' + note + '）' : ''), before: e['中文名'], after: f.zh });
-    var renamed = 0;
-    if (vals['中文名'] !== undefined) {
-      var cs = tbl_(ss, 'comps'), edits = [];
-      cs.list.forEach(function (c) {
-        if (c['赛事ID'] !== e['赛事ID']) return;
-        var name = compName_(c['年份'], c['届数'], f.zh);
-        if (name === c['全名']) return;
-        edits.push({ row: c._row, vals: { '全名': name, '更新时间': now } });
-        logs.push({ action: '比赛全名跟着改', id: c['比赛ID'], before: c['全名'], after: name });
-      });
-      writeCells_(cs, edits);
-      renamed = edits.length;
-    }
+    if (ren.length) writeCells_(cs, ren.map(function (c) {
+      var name = compName_(c['年份'], c['届数'], f.zh);
+      logs.push({ action: '比赛全名跟着改', id: c['比赛ID'], before: c['全名'], after: name });
+      return { row: c._row, vals: { '全名': name, '更新时间': now } };
+    }));
     SpreadsheetApp.flush();
     cacheBump_();
     auditMany_(ss, who.email, logs);
-    return { ok: true, saved: diff.length, renamed: renamed };
+    return { ok: true, saved: diff.length, renamed: ren.length, kept: kept };
   });
 }
 
@@ -135,7 +139,8 @@ function evtVoid(p) {
     var d = loadData_(ss), e = byId_(d.events.list, '赛事ID')[p.id];
     if (!e || e['状态'] === '作废') return { ok: false, errors: ['找不到这个赛事，请重新搜索'] };
     if (evtToken_(e) !== p.token) return { ok: false, errors: ['这个赛事在你打开之后被别人改过了，请重新搜索'] };
-    var cids = d.comps.list.filter(function (c) { return c['赛事ID'] === e['赛事ID']; }).map(function (c) { return c['比赛ID']; });
+    var mine = d.comps.list.filter(function (c) { return c['赛事ID'] === e['赛事ID']; }), cids = mine.map(function (c) { return c['比赛ID']; });
+    for (var i = 0; i < mine.length; i++) { var lk = yearLockWhy_(ss, mine[i]['年份']); if (lk) return { ok: false, errors: ['这个赛事有 ' + mine[i]['年份'] + ' 年的比赛，不能作废：' + lk] }; }
     var live = d.recs.list.filter(function (r) { return cids.indexOf(r['比赛ID']) >= 0 && r['状态'] !== ST.voided; });
     if (live.length) return { ok: false, errors: ['这个赛事已经有 ' + live.length + ' 笔得奖学生记录，不能作废。登记错的学生请先在比赛页作废；名字打错请用「编辑赛事」'] };
     var now = nowText_();
@@ -155,6 +160,7 @@ function compCreate(p) {
     var d = loadData_(ss), ev = byId_(d.events.list, '赛事ID')[p.eventId];
     var res = checkComp_({ event: ev, year: p.year, session: p.session, date: p.date, host: p.host, comps: d.comps.list, thisYear: thisYear_(), explain: p.explain });
     if (!res.ok) return { ok: false, errors: res.errors, missing: res.missing };
+    var lk = yearLockWhy_(ss, res.v.year); if (lk) return { ok: false, errors: [lk] };
     var logs = [], c = compNewRow_(res, ev, p.explain, who, nowText_());
     compWrite_(ss, d, c, logs);
     auditMany_(ss, who.email, logs);
@@ -184,14 +190,14 @@ function compList(p) {
   var recBy = {}, awBy = {};
   d.recs.list.forEach(function (r) { (recBy[r['比赛ID']] = recBy[r['比赛ID']] || []).push(r); });
   d.awards.list.forEach(function (a) { if (a['状态'] !== '作废') (awBy[a['比赛ID']] = awBy[a['比赛ID']] || []).push(a); });
-  var years = {};
+  var years = {}, locks = yearLocks_(ss);
   var gone = {}; d.events.list.forEach(function (e) { if (e['状态'] === '作废') gone[e['赛事ID']] = true; });
   var list = d.comps.list.filter(function (c) { return c['比赛ID'] && !gone[c['赛事ID']]; }).map(function (c) {
     years[c['年份']] = true;
     var rs = recBy[c['比赛ID']] || [], aw = awBy[c['比赛ID']] || [];
     var mine = c['建立人'] === who.email || aw.some(function (a) { return a['建立人'] === who.email; }) || rs.some(function (r) { return r['建立人'] === who.email; });
     return { id: c['比赛ID'], name: c['全名'], year: c['年份'], date: dmy_(c['比赛日期']), level: c['级别'], awards: aw.length,
-      students: rs.filter(function (r) { return r['状态'] !== ST.voided; }).length, count: statusCount_(rs), mine: mine, at: c['建立时间'] };
+      students: rs.filter(function (r) { return r['状态'] !== ST.voided; }).length, count: statusCount_(rs), mine: mine, locked: locks.list.indexOf(c['年份']) >= 0, at: c['建立时间'] };
   });
   list = list.filter(function (c) {
     if (p.year && c.year !== String(p.year)) return false;
@@ -226,6 +232,7 @@ function compView_(ss, id) {
   }).sort(function (x, y) { return (x.voided ? 1 : 0) - (y.voided ? 1 : 0) || (x.back ? 0 : 1) - (y.back ? 0 : 1) || (x.id < y.id ? -1 : 1); });
   return { comp: { id: id, name: c['全名'], year: c['年份'], session: c['届数'], date: dmy_(c['比赛日期']), host: c['主办方'], level: c['级别'], yearWhy: c['年份说明'],
       event: { id: ev['赛事ID'], zh: ev['中文名'], en: ev['英文名'] } },
+    lock: yearLockWhy_(ss, c['年份']),   // 有字 = 只能看（保存时后端再检查一次）
     count: statusCount_(recs), apps: apps, kinds: APP_KINDS, clubs: clubs_(ss), today: Utilities.formatDate(new Date(), APP_TZ, 'yyyy-MM-dd'),
     items: Object.keys(items).map(function (k) { return items[k]; }).sort(),   // 组别项目：只建议同一场比赛已经输入过的
     ranks: activeNames_(ss, 'ranks'), meetings: meetings_(ss), maxMb: fileMaxMb_(ss) };
@@ -311,6 +318,7 @@ function appSave(p) {
   return withLock_(function () {
     var d = loadData_(ss), c = byId_(d.comps.list, '比赛ID')[p.compId];
     if (!c) return { ok: false, errors: ['找不到比赛，请重新载入'] };
+    var lk = yearLockWhy_(ss, c['年份']); if (lk) return { ok: false, errors: [lk] };
     var x = null;
     if (p.appId) {
       x = byId_(d.apps.list, '申请ID')[p.appId];
@@ -350,6 +358,7 @@ function appVoid(p) {
   return withLock_(function () {
     var d = loadData_(ss), x = byId_(d.apps.list, '申请ID')[p.appId];
     if (!x || x['状态'] === '作废') return { ok: false, errors: ['找不到这份申请，请重新载入'] };
+    var lk = yearLockWhy_(ss, (byId_(d.comps.list, '比赛ID')[x['比赛ID']] || {})['年份']); if (lk) return { ok: false, errors: [lk] };
     if (appToken_(x) !== p.token) return { ok: false, errors: ['这份申请在你打开之后被别人改过了，请按「重新载入」'] };
     var aws = d.awards.list.filter(function (a) { return a['申请ID'] === x['申请ID'] && a['状态'] !== '作废'; });
     var ids = aws.map(function (a) { return a['奖项ID']; });
@@ -378,7 +387,7 @@ function appVoid(p) {
 function enterInit() {
   requireEnter_();
   var ss = ssActive_();
-  return { kinds: APP_KINDS, clubs: clubs_(ss), meetings: meetings_(ss), ranks: activeNames_(ss, 'ranks'), today: Utilities.formatDate(new Date(), APP_TZ, 'yyyy-MM-dd'), thisYear: thisYear_() };
+  return { kinds: APP_KINDS, clubs: clubs_(ss), meetings: meetings_(ss), ranks: activeNames_(ss, 'ranks'), today: Utilities.formatDate(new Date(), APP_TZ, 'yyyy-MM-dd'), thisYear: thisYear_(), locks: yearLocks_(ss) };
 }
 
 /** 贴上学号后先给老师看姓名和班级（还没保存） */
@@ -414,6 +423,7 @@ function awardSave(p) {
   return withLock_(function () {
     var d = loadData_(ss), c = byId_(d.comps.list, '比赛ID')[p.compId];
     if (!c) return { ok: false, errors: ['找不到比赛，请重新载入'] };
+    var lk = yearLockWhy_(ss, c['年份']); if (lk) return { ok: false, errors: [lk] };
     var app = byId_(d.apps.list, '申请ID')[p.appId];
     if (!app || app['比赛ID'] !== c['比赛ID']) return { ok: false, errors: ['请先选这个奖项属于哪一份申请（找不到申请，请重新载入）'] };
     if (app['状态'] === '作废') return { ok: false, errors: ['这份申请已经作废'] };
@@ -538,6 +548,7 @@ function recVoid(p) {
   return withLock_(function () {
     var d = loadData_(ss), a = byId_(d.awards.list, '奖项ID')[p.awardId];
     if (!a) return { ok: false, errors: ['找不到这个奖项，请重新载入'] };
+    var lk = yearLockWhy_(ss, (byId_(d.comps.list, '比赛ID')[a['比赛ID']] || {})['年份']); if (lk) return { ok: false, errors: [lk] };
     var mine = d.recs.list.filter(function (r) { return r['奖项ID'] === a['奖项ID']; });
     if (awardToken_(a, mine) !== p.token) return { ok: false, errors: ['这个奖项在你打开之后被别人改过了，请按「重新载入」'] };
     var pick = p.all ? mine.filter(function (r) { return r['状态'] !== ST.voided; }) : mine.filter(function (r) { return (p.ids || []).indexOf(r['记录ID']) >= 0; });

@@ -22,13 +22,19 @@ function clubsParse_(values) {
   return out.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
 }
 
+/** 直接读（出错会抛错）：先看共用格式版本，不认得 → 照用上一次的名单 */
+function clubsFetch_(id) {
+  portalSettings_(id);
+  return clubsParse_(stuValues_(id, '学会'));
+}
+
 /** 学会名单：[{code, name}]；没接上应用中心 = [] */
 function clubs_(ss) {
   var id = centralId_(readSettings_(ss)[CENTRAL_SET]);
   if (!id) return [];
   try {
     return cached_('clubs|' + id, CLUB_TTL, function () {
-      var list = clubsParse_(stuValues_(id, '学会'));
+      var list = clubsFetch_(id);
       try { PropertiesService.getScriptProperties().setProperty(CLUB_PROP, JSON.stringify(list)); } catch (e) {}
       return list;
     });

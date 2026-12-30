@@ -41,7 +41,7 @@ function tabLoad(kind) {
 /** 检查一行，回传整理好的值或抛错 */
 function tabClean_(kind, v, ss) {
   var o = {}, t = function (k, max, need) { var s = cleanText_(trim_(v[k]), max, k); if (need && !s) throw new Error(k + '不能空白'); return s; };
-  var date = function (k, need) { var s = nfkc_(v[k]); if (!s) { if (need) throw new Error(k + '不能空白'); return ''; } var d = dateIn_(s); if (!d) throw new Error(k + '「' + s + '」不对'); return d; };
+  var date = function (k, need) { var s = nfkc_(v[k]); if (!s) { if (need) throw new Error(k + '不能空白'); return ''; } var d = dateIn_(s); if (!d) throw new Error(k + '「' + s + '」不对，请打 日.月.年，例：05.01.2027'); return d; };
   var status = function () { var s = nfkc_(v['状态']) || TAB_STATUS[0]; if (TAB_STATUS.indexOf(s) < 0) throw new Error('状态要是 ' + TAB_STATUS.join(' / ')); return s; };
   if (kind === 'rewards') {
     o['生效年份'] = nfkc_(v['生效年份']);

@@ -93,21 +93,28 @@
   /** 这一届：选现有的，或新的一届（年份建议今年，届数建议上一届 + 1） */
   function drawQComp() {
     var e = Q.ev, list = e ? e.comps : [], sug = e ? e.suggest : { year: Q.o.thisYear, session: '' };
-    $('qComp').innerHTML = '<div class="grid2">' + (list.length ? '<label>这一届 *</label><select id="qc" class="full">' +
-        opts(list.map(function (c) { return { v: c.id, t: c.name + ' · ' + c.date + (c.level ? ' · ' + c.level : '') }; }).concat([{ v: 'new', t: '＋ 新的一届' }]), list.length ? '' : 'new', '— 请选 —') + '</select>' : '') +
+    $('qComp').innerHTML = '<div id="qLk"></div><div class="grid2">' + (list.length ? '<label>这一届 *</label><select id="qc" class="full">' +
+        opts(list.map(function (c) { return { v: c.id, t: c.name + ' · ' + c.date + (c.level ? ' · ' + c.level : '') + (c.locked ? '（🔒 已锁住）' : '') }; }).concat([{ v: 'new', t: '＋ 新的一届' }]), list.length ? '' : 'new', '— 请选 —') + '</select>' : '') +
       '<label class="qn">年份 *</label><input id="qy" type="text" class="small qn" maxlength="4" value="' + esc(sug.year) + '">' +
       '<label class="qn">届数</label><span class="qn"><input id="qs" type="text" class="small" maxlength="3" value="' + esc(sug.session) + '"> <span class="hint">' + (sug.session ? '建议 = 上一届 + 1' : '可留空') + '</span></span>' +
-      '<label class="qn">比赛日期 *</label><span class="full qn"><input id="qd" type="date"></span>' +
+      '<label class="qn">比赛日期 *</label><span class="full qn"><input id="qd" type="text" class="date" autocomplete="off" placeholder="日.月.年"></span>' +
       '<label class="qn">主办方 *</label><input id="qh" type="text" maxlength="150" class="full qn" placeholder="照申请表填">' +
       '<label class="qn">全名</label><b id="qn" class="full qn"></b></div>';
-    var show = function () { var nw = !$('qc') || $('qc').value === 'new'; all('.qn', $('qComp')).forEach(function (x) { x.hidden = !nw; }); };
+    var show = function () { var nw = !$('qc') || $('qc').value === 'new'; all('.qn', $('qComp')).forEach(function (x) { x.hidden = !nw; }); qLock(); };
     on('qc', 'change', show); show();
     ['qy', 'qs'].forEach(function (id) { on(id, 'input', qName); });
     all('input, select', $('qComp')).forEach(function (el) { el.addEventListener('input', function () { el.classList.add('chg'); S.edits.q = true; }); });
     qName();
   }
+  /** 选的那一届 / 打的年份锁住了 → 马上写出来（后端保存时再检查） */
+  function qLock() {
+    if (!$('qLk')) return;
+    var v = $('qc') ? $('qc').value : 'new', c = v && v !== 'new' ? Q.ev.comps.filter(function (x) { return x.id === v; })[0] : null;
+    $('qLk').innerHTML = lockNote(Q.o.locks, c ? c.year : v === 'new' ? $('qy').value : '');
+  }
   function qName() {
     if (!$('qn')) return;
+    qLock();
     var zh = Q.ev ? Q.ev.zh : ($('qzh') ? $('qzh').value.trim() : '');
     $('qn').textContent = $('qy').value.trim() + '年' + ($('qs').value.trim() ? '第' + $('qs').value.trim() + '届' : '') + zh;
   }
@@ -140,7 +147,7 @@
         pv.innerHTML = '<p class="hint">共 ' + r.list.length + ' 个学号' + (bad ? '，<span class="bad">' + bad + ' 个不对</span>' : '') + '：</p><div class="tbl"><table><thead><tr><th>学号</th><th>姓名</th><th>班级</th><th>检查</th></tr></thead><tbody>' +
           r.list.map(function (x) {
             var st = !x.found ? '<span class="bad">✘ 学号不存在</span>' : x.twice ? '<span class="bad">✘ 贴了两次</span>' : !x.inYear && !r.yearMissing ? '<span class="warn">⚠ 不在 ' + esc(r.year) + ' 年名单</span>' : '<span class="good">✔</span>';
-            return '<tr' + (!x.found || x.twice ? ' class="flag"' : '') + '><td>' + esc(x.sid) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.cls) + '</td><td>' + st + '</td></tr>';
+            return '<tr' + (!x.found || x.twice ? ' class="flag"' : '') + '><td>' + txt(x.sid) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.cls) + '</td><td>' + st + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }).catch(function (e) { n.textContent = ''; fail(e); });
     });
@@ -172,7 +179,7 @@
   function doSearch() {
     SR.q = $('q').value;
     $('hits').innerHTML = '<p class="hint">搜索中…</p>';
-    call('evtSearch', SR.q).then(function (d) { SR.list = d.list; drawHits(); }).catch(fail);
+    call('evtSearch', SR.q).then(function (d) { SR.list = d.list; SR.locks = d.locks; drawHits(); }).catch(fail);
   }
 
   function drawHits() {
@@ -180,7 +187,7 @@
     $('hits').innerHTML = (SR.q ? '' : '<p class="hint">最近用过的赛事：</p>') + SR.list.map(function (e, i) {
       return '<div class="hit"><b>' + esc(e.zh) + '</b> <span class="muted">' + esc(e.en) + '</span>' + (e.type ? ' <span class="tag">' + esc(e.type) + '</span>' : '') +
         (e.alias ? ' <span class="hint">别名：' + esc(e.alias) + '</span>' : '') +
-        '<div class="comps">' + e.comps.map(function (c) { return '<button data-open="' + esc(c.id) + '">' + '打开：' + esc(c.name) + (c.level ? ' · ' + esc(c.level) : '') + '</button>'; }).join('') +
+        '<div class="comps">' + e.comps.map(function (c) { return '<button data-open="' + esc(c.id) + '">' + '打开：' + esc(c.name) + (c.level ? ' · ' + esc(c.level) : '') + (c.locked ? ' 🔒' : '') + '</button>'; }).join('') +
         '<button data-newc="' + i + '">＋ 登记新的一届</button><button class="linkbtn" data-edite="' + i + '">编辑赛事</button></div><div id="nc' + i + '"></div></div>';
     }).join('');
     all('[data-open]', $('hits')).forEach(function (b) { b.addEventListener('click', function () { openComp(b.dataset.open); }); });
@@ -198,7 +205,7 @@
       '<label>英文名</label><input id="een" type="text" maxlength="150" class="full" value="' + esc(v.en) + '">' +
       '<label>别名</label><input id="eal" type="text" maxlength="200" class="full" placeholder="其它常见写法，用「、」分开（可空）" value="' + esc(v.alias) + '">' +
       '<label>类型</label><input id="ety" type="text" maxlength="30" placeholder="例：学术、体育、艺术（可空）" value="' + esc(v.type) + '"></div>' +
-      '<p class="hint">名称不要写年份和届数（「2027 第13届」由比赛自动组合）。' + (e && e.comps.length ? '<b>改了中文名，这个赛事每一届比赛的全名都会跟着改。</b>' : '') + '</p><div id="evEx"></div>' +
+      '<p class="hint">名称不要写年份和届数（「2027 第13届」由比赛自动组合）。' + (e && e.comps.length ? '<b>改了中文名，这个赛事每一届比赛的全名都会跟着改（已锁住的年份不改）。</b>' : '') + '</p><div id="evEx"></div>' +
       '<div class="row"><button class="main" id="evSave">保存赛事</button><button id="evCancel">取消</button>' +
       (e ? '<span class="sp"></span><input id="evVoidWhy" type="text" maxlength="200" style="width:220px" placeholder="作废原因（必填）"><button class="danger" id="evVoid">作废赛事</button>' : '') + '</div>' +
       (e ? '<p class="hint">作废 = 删除：不会真的删，之后搜索不到。只有还没有得奖学生的赛事（登记错的）才可以作废。</p>' : '') + '</div>';
@@ -223,10 +230,10 @@
         if (!r.ok) { showMissing($('evEx'), r.missing); if (r.errors && r.errors.length) notSaved(r); else msg('', ''); return; }
         delete S.edits.evt;
         var id = e ? e.id : r.id;
-        msg('ok', e ? (r.saved ? '✔ 已保存赛事 ' + id + (r.renamed ? '；' + r.renamed + ' 届比赛的全名跟着改了' : '') : '没有改动') : '✔ 已新增赛事 ' + id + '，请登记这一届比赛');
+        msg('ok', e ? (r.saved ? '✔ 已保存赛事 ' + id + (r.renamed ? '；' + r.renamed + ' 届比赛的全名跟着改了' : '') + (r.kept ? '；' + r.kept + ' 届在已锁住的年份，全名不改' : '') : '没有改动') : '✔ 已新增赛事 ' + id + '，请登记这一届比赛');
         SR.q = $('ezh').value; box.innerHTML = ''; $('q').value = SR.q;
         call('evtSearch', SR.q).then(function (d) {
-          SR.list = d.list; drawHits();
+          SR.list = d.list; SR.locks = d.locks; drawHits();
           var k = SR.list.map(function (x) { return x.id; }).indexOf(id); if (k >= 0 && !e) drawCompForm(k);
         }).catch(fail);
       }).catch(function (err) { b.disabled = false; fail(err); });
@@ -237,14 +244,14 @@
   function drawCompForm(i) {
     var e = SR.list[i], box = $('nc' + i);
     all('[id^="nc"]', $('hits')).forEach(function (x) { if (x !== box) x.innerHTML = ''; });
-    box.innerHTML = '<div class="award"><h4>登记「' + esc(e.zh) + '」新的一届</h4><div class="grid2">' +
+    box.innerHTML = '<div class="award"><h4>登记「' + esc(e.zh) + '」新的一届</h4><div id="cLk"></div><div class="grid2">' +
       '<label>年份 *</label><input id="cy" type="text" class="small" maxlength="4" value="' + esc(e.suggest.year) + '">' +
       '<label>届数</label><span><input id="cs" type="text" class="small" maxlength="3" value="' + esc(e.suggest.session) + '"> <span class="hint">' + (e.suggest.session ? '建议 = 上一届 + 1，可以改或留空' : '可留空') + '</span></span>' +
-      '<label>比赛日期 *</label><span class="full"><input id="cd" type="date"></span>' +
+      '<label>比赛日期 *</label><span class="full"><input id="cd" type="text" class="date" autocomplete="off" placeholder="日.月.年"></span>' +
       '<label>主办方 *</label><input id="ch" type="text" maxlength="150" class="full" placeholder="照申请表填">' +
       '<label>全名</label><b id="cn" class="full"></b></div><p class="hint">* = 必填</p><div id="cEx"></div>' +
       '<div class="row"><button class="main" id="cSave">建立这一届</button></div></div>';
-    var name = function () { $('cn').textContent = $('cy').value.trim() + '年' + ($('cs').value.trim() ? '第' + $('cs').value.trim() + '届' : '') + e.zh; };
+    var name = function () { $('cn').textContent = $('cy').value.trim() + '年' + ($('cs').value.trim() ? '第' + $('cs').value.trim() + '届' : '') + e.zh; $('cLk').innerHTML = lockNote(SR.locks, $('cy').value); };
     ['cy', 'cs'].forEach(function (id) { on(id, 'input', name); }); name();
     on('cSave', 'click', function () {
       var b = $('cSave'); b.disabled = true;
@@ -271,7 +278,7 @@
         $('fn').textContent = '共 ' + d.list.length + ' 场';
         $('lst').innerHTML = d.list.length ? '<div class="tbl"><table><thead><tr><th>比赛</th><th>比赛日期</th><th>级别</th><th class="num">奖项</th><th class="num">学生</th><th>状态</th></tr></thead><tbody>' +
           d.list.map(function (c) {
-            return '<tr><td><button class="linkbtn" data-open="' + esc(c.id) + '">' + esc(c.name) + '</button></td><td>' + esc(c.date) + '</td><td>' + esc(c.level || '未定') + '</td>' +
+            return '<tr><td><button class="linkbtn" data-open="' + esc(c.id) + '">' + esc(c.name) + '</button>' + (c.locked ? LOCK_TAG : '') + '</td><td>' + esc(c.date) + '</td><td>' + esc(c.level || '未定') + '</td>' +
               '<td class="num">' + c.awards + '</td><td class="num">' + c.students + '</td><td>' + pills(c.count) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="hint">没有符合的比赛。</p>';
         all('[data-open]', $('lst')).forEach(function (b) { b.addEventListener('click', function () { openComp(b.dataset.open); }); });
@@ -287,7 +294,7 @@
     if (!leaveOk()) return;
     S.edits = {}; AF = null;
     $('view').innerHTML = '<p class="hint">载入中…</p>';
-    call('compGet', id).then(function (v) { C = v; drawComp(); if (addNow) appForm(null); }).catch(fail);
+    call('compGet', id).then(function (v) { C = v; drawComp(); if (addNow && !C.lock) appForm(null); }).catch(fail);
   }
   function reloadComp() { if (C && leaveOk()) openComp(C.comp.id); }
 
@@ -298,10 +305,10 @@
 
   function drawComp() {
     var c = C.comp;
-    $('view').innerHTML = '<div class="card"><div class="row"><button id="back">‹ 回到' + (FROM === 'list' ? '记录' : '搜索') + '</button><span class="sp"></span><button id="rl">重新载入</button></div>' +
+    $('view').innerHTML = lockBox(C.lock) + '<div class="card"><div class="row"><button id="back">‹ 回到' + (FROM === 'list' ? '记录' : '搜索') + '</button><span class="sp"></span><button id="rl">重新载入</button></div>' +
       '<h3>' + esc(c.name) + '</h3><div class="hint">' + esc(c.id) + ' · 比赛日期 ' + esc(c.date) + (c.host ? ' · 主办方 ' + esc(c.host) : '') + ' · 级别 ' + esc(c.level || '还没定（主任审批时定）') +
       (c.event.en ? ' · ' + esc(c.event.en) : '') + (c.yearWhy ? ' · 年份说明：' + esc(c.yearWhy) : '') + '</div><div class="sum" style="margin-top:6px">' + pills(C.count) + '</div></div>' +
-      '<div class="row"><button class="main" id="addP">＋ 新增申请</button><span class="hint">一张申请表登记一份：个人（一位学生，可以有几个奖）或联课团体（附团体名单、PPT / Canva）。</span></div>' +
+      (C.lock ? '' : '<div class="row"><button class="main" id="addP">＋ 新增申请</button><span class="hint">一张申请表登记一份：个人（一位学生，可以有几个奖）或联课团体（附团体名单、PPT / Canva）。</span></div>') +
       '<div id="apf"></div>' + (C.apps.length ? C.apps.map(drawApp).join('') : '<p class="hint">这场比赛还没有申请。</p>');
     on('back', 'click', function () { if (leaveOk()) { S.edits = {}; if (FROM === 'list') drawList(); else drawEnter(); } });
     on('rl', 'click', reloadComp);
@@ -317,23 +324,24 @@
       return fileLink('app', x.id, k, label[k], x.files[k]) + (k === 'PPT文件' && x.files[k] && x.pptLink ? ' <a href="' + esc(x.pptLink) + '" target="_blank" rel="noopener">链接</a>' : '');
     }).join(' · ');
     var count = {}; x.awards.forEach(function (a) { Object.keys(a.count).forEach(function (k) { count[k] = (count[k] || 0) + a.count[k]; }); });
-    return '<div class="card appcard' + (x.voided ? ' voided' : '') + '" id="ap-' + esc(x.id) + '"><h3>' + esc(appTitle(x)) + ' <span class="hint">' + esc(x.id) + '</span> ' +
+    return '<div class="card appcard' + (x.voided ? ' voided' : '') + '" id="ap-' + esc(x.id) + '"><h3>' + txt(appTitle(x)) + ' <span class="hint">' + esc(x.id) + '</span> ' +
       (x.voided ? pill('作废') + ' <span class="hint">' + esc(x.voidWhy) + '</span>' : pills(count)) + '</h3>' +
       '<div class="hint">接收 ' + esc(x.recvText) + ' · 接收者 ' + esc(x.recvBy) + ' · 周会颁奖 ' + yn(x.give) + (x.meeting ? '（' + esc(meetingName(x.meeting)) + '）' : '') +
       ' · PPT ' + yn(x.ppt) + ' · Sites ' + yn(x.sites) + '</div>' +
-      (x.voided ? '' : '<div class="row">附件：' + files + '</div><div data-fbox="' + esc(x.id) + '"></div>' +
+      (x.voided ? '' : '<div class="row">附件：' + files + '</div><div data-fbox="' + esc(x.id) + '"></div>' + (C.lock ? '' :
         '<div class="row"><select data-fkind>' + opts(kinds.map(function (k) { return { v: k, t: label[k] }; }), kinds[0]) + '</select>' +
         '<input type="file" data-file accept="image/*,application/pdf' + (x.one ? '' : ',.pptx,.ppt,.xlsx,.xls') + '"><button data-up disabled>上传</button><span class="hint" data-upn></span></div>' +
         '<div class="row"><button data-aedit>修改申请</button><button data-anew>＋ 新增奖项</button>' +
-        (x.locked ? '' : '<span class="sp"></span><input type="text" data-avwhy maxlength="200" style="width:220px" placeholder="作废原因（必填）"><button class="danger" data-avoid>作废整份申请</button>') + '</div>') +
+        (x.locked ? '' : '<span class="sp"></span><input type="text" data-avwhy maxlength="200" style="width:220px" placeholder="作废原因（必填）"><button class="danger" data-avoid>作废整份申请</button>') + '</div>')) +
       '<div data-apf="' + esc(x.id) + '"></div><div data-af="' + esc(x.id) + '"></div>' +
-      (x.awards.length ? x.awards.map(function (a) { return drawAward(a, x); }).join('') : (x.voided ? '' : '<p class="hint">这份申请还没有奖项，请按「＋ 新增奖项」。</p>')) + '</div>';
+      (x.awards.length ? x.awards.map(function (a) { return drawAward(a, x); }).join('') : (x.voided ? '' : '<p class="hint">这份申请还没有奖项' + (C.lock ? '' : '，请按「＋ 新增奖项」') + '。</p>')) + '</div>';
   }
 
   function bindApp(x) {
     var box = $('ap-' + x.id); if (!box || x.voided) return;
     var q = function (sel) { return box.querySelector(sel); };
     bindFileLinks(q('.row'), function () { return q('[data-fbox]'); });
+    if (C.lock) return;
     q('[data-aedit]').addEventListener('click', function () { appForm(x); });
     q('[data-anew]').addEventListener('click', function () { awardForm(x, null); });
     bindUpload(q('[data-file]'), q('[data-up]'), q('[data-upn]'), function () { return { target: 'app', id: x.id, kind: q('[data-fkind]').value }; });
@@ -374,11 +382,11 @@
   function appFieldsHtml(x, o, v) {
     v = v || x || { kind: '', sid: '', club: '', recv: o.today, give: true, meeting: '', ppt: false, sites: false, pptLink: '' };
     return '<div class="grid2">' +
-      (x ? '<label>申请</label><b class="full">' + esc(appTitle(x)) + '</b>' :
+      (x ? '<label>申请</label><b class="full">' + txt(appTitle(x)) + '</b>' :
         '<label>申请类型 *</label><select id="pk">' + opts(o.kinds, v.kind, '— 请选 —') + '</select><span></span><span></span>' +
-        '<label class="p1">学号 *</label><span class="p1 full"><input id="psid" type="text" class="small" maxlength="10" placeholder="A27001" value="' + esc(v.sid) + '"> <span class="hint" id="psidN"></span></span>' +
+        '<label class="p1">学号 *</label><span class="p1 full"><input id="psid" type="text" class="sid" maxlength="60" autocomplete="off" placeholder="例：27001" value="' + txt(v.sid) + '"> <span class="hint" id="psidN"></span></span>' +
         '<label class="p2">联课团体 *</label><select id="pclub" class="p2">' + opts(o.clubs.map(function (k) { return { v: k.code, t: k.code + ' ' + k.name }; }), v.club, o.clubs.length ? '— 请选 —' : '（读不到应用中心的学会名单）') + '</select><span class="p2"></span><span class="p2"></span>') +
-      '<label>接收日期 *</label><input id="prv" type="date" value="' + esc(v.recv) + '">' +
+      '<label>接收日期 *</label><input id="prv" type="text" class="date" autocomplete="off" placeholder="日.月.年" value="' + txt(v.recv) + '">' +
       '<label>接收者</label><span>' + esc(x ? x.recvBy : D.me.email) + ' <span class="hint">（自动 = 登入的人）</span></span>' +
       '<label>周会颁奖</label><label><input type="checkbox" id="pg"' + (v.give ? ' checked' : '') + '> 要在周会颁奖（不颁奖照样交训导处）</label>' +
       '<label>周会</label><select id="pm">' + opts((o.meetings || []).map(function (m) { return { v: m.id, t: m.name + '（' + m.dateText + '）' }; }), v.meeting, '— 还没安排 —') + '</select>' +
@@ -400,7 +408,7 @@
       var t = $('psid').value.trim(); if (!t) { $('psidN').textContent = ''; return; }
       call('stuPreview', { compId: compId || '', text: t }).then(function (r) {
         var s = r.ok && r.list[0];
-        $('psidN').innerHTML = !s ? '' : !s.found ? '<span class="bad">✘ 学号不存在</span>' : esc(s.sid + ' ' + s.name + ' ' + s.cls) + (!s.inYear && !r.yearMissing ? ' <span class="warn">⚠ 不在 ' + esc(r.year) + ' 年名单</span>' : '');
+        $('psidN').innerHTML = !s ? '' : !s.found ? '<span class="bad">✘ 学号不存在</span>' : txt(s.sid + ' ' + s.name + ' ' + s.cls) + (!s.inYear && !r.yearMissing ? ' <span class="warn">⚠ 不在 ' + esc(r.year) + ' 年名单</span>' : '');
       }).catch(fail);
     };
     if (!x) { on('psid', 'change', look); if ($('psid').value.trim()) look(); }
@@ -435,22 +443,22 @@
   }
 
   function drawAward(a, x) {
-    var open = a.recs.filter(function (r) { return r.status === '草稿' || r.status === '待审批'; }).length;
+    var open = C.lock ? 0 : a.recs.filter(function (r) { return r.status === '草稿' || r.status === '待审批'; }).length;
     return '<div class="award' + (a.voided ? ' voided' : '') + '" id="aw-' + esc(a.id) + '"><h4>' + esc(a.kind) + ' · ' + esc(a.item) + ' · ' + esc(a.rank) +
       ' <span class="hint">' + esc(a.id) + '</span> ' + (a.voided ? pill('作废') + ' <span class="hint">' + esc(a.voidWhy) + '</span>' : pills(a.count)) + '</h4>' +
       '<div class="hint">奖状原文：' + esc(a.text) + '<br>奖状 ' + esc(a.cert || 0) + ' · 奖杯 ' + esc(a.cup || 0) + ' · 奖牌 ' + esc(a.medal || 0) + (a.shared ? '（共享）' : '') +
       (a.locked ? ' · <b>已有学生批准，学生、项目、名次已锁住</b>' : '') + '</div>' +
-      (a.voided ? '' : '<div class="row"><button data-edit="' + esc(a.id) + '">' + (x.one ? '修改' : '修改 / 加学生') + '</button>' +
-        fileLink('award', a.id, '照片', '奖状照片', a.photo) +
-        '<input type="file" accept="image/*,application/pdf" data-file="' + esc(a.id) + '"><button data-up="' + esc(a.id) + '" disabled>上传照片</button><span class="hint" data-upn="' + esc(a.id) + '"></span></div>') +
+      (a.voided ? '' : '<div class="row">' + (C.lock ? '' : '<button data-edit="' + esc(a.id) + '">' + (x.one ? '修改' : '修改 / 加学生') + '</button>') +
+        fileLink('award', a.id, '照片', '奖状照片', a.photo) + (C.lock ? '' :
+        '<input type="file" accept="image/*,application/pdf" data-file="' + esc(a.id) + '"><button data-up="' + esc(a.id) + '" disabled>上传照片</button><span class="hint" data-upn="' + esc(a.id) + '"></span>') + '</div>') +
       '<div data-pbox="' + esc(a.id) + '"></div>' +
       '<div class="tbl"><table><thead><tr>' + (open ? '<th></th>' : '') + '<th>学号</th><th>姓名</th><th>班级</th><th>状态</th><th>奖励</th><th>备注</th></tr></thead><tbody>' +
       a.recs.map(function (r) {
         var canVoid = r.status === '草稿' || r.status === '待审批';
-        var note = [r.back && r.status === '草稿' ? '<span class="bad">退回原因：' + esc(r.back) + '</span>' : '', r.warn ? '<span class="warn">⚠ ' + esc(r.warn) + '</span>' + (r.note ? '（说明：' + esc(r.note) + '）' : '') : '',
+        var note = [r.back && r.status === '草稿' ? '<span class="bad">退回原因：' + esc(r.back) + '</span>' : '', r.warn ? '<span class="warn">⚠ ' + txt(r.warn) + '</span>' + (r.note ? '（说明：' + txt(r.note) + '）' : '') : '',
           r.why ? '例外原因：' + esc(r.why) : '', r.voidWhy ? '作废原因：' + esc(r.voidWhy) : ''].filter(Boolean).join('<br>');
         return '<tr' + (r.status === '作废' ? ' class="off"' : '') + '>' + (open ? '<td>' + (canVoid ? '<input type="checkbox" data-pick="' + esc(r.id) + '">' : '') + '</td>' : '') +
-          '<td>' + esc(r.sid) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.cls) + '</td><td>' + pill(r.status) + '</td>' +
+          '<td>' + txt(r.sid) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.cls) + '</td><td>' + pill(r.status) + '</td>' +
           '<td>' + esc(r.finText || r.sugText || '') + '</td><td>' + note + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       (open && !a.voided ? '<div class="row"><input type="text" data-vwhy="' + esc(a.id) + '" maxlength="200" style="width:300px" placeholder="作废原因（必填）"><button class="danger" data-void="' + esc(a.id) + '">作废勾选的学生</button></div>' : '') +
@@ -461,8 +469,9 @@
     var box = $('aw-' + a.id); if (!box || a.voided) return;
     var x = appById(a.app);
     var q = function (sel) { return box.querySelector(sel); };
-    q('[data-edit]').addEventListener('click', function () { awardForm(x, a); });
     bindFileLinks(box, function () { return q('[data-pbox]'); });
+    if (C.lock) return;
+    q('[data-edit]').addEventListener('click', function () { awardForm(x, a); });
     bindUpload(q('[data-file]'), q('[data-up]'), q('[data-upn]'), function () { return { target: 'award', id: a.id, kind: '照片' }; });
     var vb = q('[data-void]');
     if (vb) vb.addEventListener('click', function () {
@@ -510,8 +519,8 @@
     AF = { x: x, a: a, checked: '', bad: 0 };
     var lock = a && a.locked, dis = lock ? ' disabled title="已有学生批准，不能改"' : '';
     var v = a || { kind: x.one ? '个人' : '团体', item: '', rank: '', text: '', cert: '1', cup: '0', medal: '0', shared: false };
-    box.innerHTML = '<div class="award"><h4>' + (a ? '修改奖项 ' + esc(a.id) : '新增奖项') + ' <span class="hint">（' + esc(appTitle(x)) + '）</span></h4><div class="grid2">' +
-      (x.one ? '<label>个人 / 团体</label><span>个人 <span class="hint">（个人申请，学生 = ' + esc(x.sid + ' ' + x.name) + '）</span></span>' :
+    box.innerHTML = '<div class="award"><h4>' + (a ? '修改奖项 ' + esc(a.id) : '新增奖项') + ' <span class="hint">（' + txt(appTitle(x)) + '）</span></h4><div class="grid2">' +
+      (x.one ? '<label>个人 / 团体</label><span>个人 <span class="hint">（个人申请，学生 = ' + txt(x.sid + ' ' + x.name) + '）</span></span>' :
         '<label>个人 / 团体</label><select id="fk"' + dis + '>' + opts(['个人', '团体'], v.kind) + '</select>') +
       '<label>名次类别</label><select id="fr2"' + dis + '>' + opts(C.ranks.concat(v.rank && C.ranks.indexOf(v.rank) < 0 ? [v.rank] : []), v.rank, '— 请选 —') + '</select>' +
       '<label>组别项目</label><input id="fi" type="text" list="itemsDL" maxlength="100" class="full" value="' + esc(v.item) + '" placeholder="照奖状写，例：初中组 · 华文书法"' + dis + '><datalist id="itemsDL">' + C.items.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>' +
@@ -520,7 +529,7 @@
       '<label>奖杯数</label><input id="fc2" type="number" min="0" class="small" value="' + esc(v.cup) + '">' +
       '<label>奖牌数</label><input id="fc3" type="number" min="0" class="small" value="' + esc(v.medal) + '">' +
       '<label>共享</label><label><input type="checkbox" id="fsh"' + (v.shared ? ' checked' : '') + '> 奖杯 / 奖牌是全队共享一个</label>' +
-      (x.one ? '' : '<label>' + (a ? '加学生' : '学号') + '</label><textarea id="fids" rows="3" class="full" placeholder="一次可以贴多个学号（空格、换行、逗号分开都可以），例：A27001 A27002"></textarea>') +
+      (x.one ? '' : '<label>' + (a ? '加学生' : '学号') + '</label><textarea id="fids" rows="3" class="full" placeholder="一次可以贴多个学号（空格、换行、逗号分开都可以），例：27001 27002"></textarea>') +
       '</div><p class="hint">名次类别由你按奖状选（系统不会从文字自动判定）。金奖、Emas、优异奖、Best Entry、特别奖等还没定的，选「其他（待主任决定）」。</p>' +
       (x.one ? '' : '<div class="row"><button id="fchk">检查学号</button><span class="hint" id="fchkN"></span></div><div id="fprev"></div>') + '<div id="fEx"></div>' +
       '<div class="row"><button class="main" id="fsave">保存并送审批</button><button id="fcancel">取消</button><span class="hint" id="fsaveN"></span></div></div>';
@@ -550,7 +559,7 @@
       $('fprev').innerHTML = '<p class="hint">共 ' + r.list.length + ' 个学号' + (bad ? '，<span class="bad">' + bad + ' 个不对</span>' : '') + (r.yearMissing ? '；' + esc(r.year) + ' 年的学籍名单还没有，先用最近一年的班级' : '') + '：</p>' +
         '<div class="tbl"><table><thead><tr><th>学号</th><th>姓名</th><th>班级</th><th>检查</th></tr></thead><tbody>' + r.list.map(function (x) {
           var st = !x.found ? '<span class="bad">✘ 学号不存在</span>' : x.twice ? '<span class="bad">✘ 贴了两次</span>' : !x.inYear && !r.yearMissing ? '<span class="warn">⚠ 不在 ' + esc(r.year) + ' 年名单（' + esc(x.year) + ' 年有），可能已毕业或退学</span>' : '<span class="good">✔</span>';
-          return '<tr' + (!x.found || x.twice ? ' class="flag"' : '') + '><td>' + esc(x.sid) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.cls) + '</td><td>' + st + '</td></tr>';
+          return '<tr' + (!x.found || x.twice ? ' class="flag"' : '') + '><td>' + txt(x.sid) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.cls) + '</td><td>' + st + '</td></tr>';
         }).join('') + '</tbody></table></div>';
       $('fids').dispatchEvent(new Event('change'));
     }).catch(function (e) { $('fchkN').textContent = ''; fail(e); });

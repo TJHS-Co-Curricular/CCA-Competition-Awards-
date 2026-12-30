@@ -82,7 +82,7 @@ function checkComp_(x) {
   if (!/^\d{4}$/.test(year) || +year < 2000 || +year > 2100) errors.push('年份要是 4 位数字');
   if (session && !/^\d{1,3}$/.test(session)) errors.push('届数要是数字，或留空');
   if (!nfkc_(x.date)) errors.push('比赛日期不能空白');
-  else if (!date) errors.push('比赛日期「' + x.date + '」不对');
+  else if (!date) errors.push('比赛日期「' + x.date + '」不对，请打 日.月.年，例：05.01.2027');
   (x.comps || []).forEach(function (c) {
     if (c['赛事ID'] === (x.event && x.event['赛事ID']) && c['年份'] === year && c['届数'] === session)
       errors.push('这个赛事 ' + year + ' 年' + (session ? '第 ' + session + ' 届' : '') + '已经有了（' + c['比赛ID'] + '），请直接打开它');
@@ -129,7 +129,7 @@ function checkApp_(x) {
     }
   }
   if (!nfkc_(f['接收日期'])) errors.push('接收日期不能空白');
-  else if (!dateIn_(f['接收日期'])) errors.push('接收日期「' + f['接收日期'] + '」不对');
+  else if (!dateIn_(f['接收日期'])) errors.push('接收日期「' + f['接收日期'] + '」不对，请打 日.月.年，例：05.01.2027');
   var link = trim_(f['PPT链接']);
   if (link && !/^https:\/\/\S+$/.test(link)) errors.push('PPT / Canva 链接要是 https:// 开头的网址');
   if (x.meetingOk === false) errors.push('选的周会不存在');

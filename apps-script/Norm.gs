@@ -27,9 +27,9 @@ function dupKey_(sid, compId, item, rank) { return [sid, compId, normKey_(item),
 /** 同一学生、同一比赛、同一项目（名次不同 → 警告） */
 function itemKey_(sid, compId, item) { return [sid, compId, normKey_(item)].join('|'); }
 
-/** 学号：eSchool 写 27001，应用中心存 A27001 → 一律 A27001（和应用中心 sidNorm_ 一样） */
+/** 学号：27001、a27001、学校邮箱 a27001@… → 一律存 A27001（和应用中心 sidNorm_ 一样）；网页只显示 5 个数字（AppPage.html 的 human） */
 function sidNorm_(s) {
-  s = nfkc_(s).replace(/\s+/g, '').toUpperCase();
+  s = nfkc_(s).replace(/\s+/g, '').replace(/@.*$/, '').toUpperCase();
   return /^\d{5}$/.test(s) ? 'A' + s : s;
 }
 
@@ -52,10 +52,10 @@ function dateIn_(s) {
   return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
 }
 
-/** yyyy-MM-dd（或 yyyy-MM-dd HH:mm:ss）→ dd.MM.yyyy（时间照留） */
+/** yyyy-MM-dd（或 yyyy-MM-dd HH:mm:ss）→ dd.MM.yyyy（有时间就加 HH:mm，不显示秒） */
 function dmy_(s) {
   var m = /^(\d{4})-(\d{2})-(\d{2})(.*)$/.exec(String(s || ''));
-  return m ? m[3] + '.' + m[2] + '.' + m[1] + m[4] : String(s || '');
+  return m ? m[3] + '.' + m[2] + '.' + m[1] + m[4].replace(/^( \d{2}:\d{2}):\d{2}$/, '$1') : String(s || '');
 }
 
 /** 非负整数（空白 = 0）；不对回 -1 */

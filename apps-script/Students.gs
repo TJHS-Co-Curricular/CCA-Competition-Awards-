@@ -25,8 +25,7 @@ function stuObjs_(values, heads, tab) {
 function stuHead_(ss) {
   var cid = centralId_(readSettings_(ss)[CENTRAL_SET]);
   if (!cid) throw new Error('还没接上联课处应用中心（系统设定 › 设置 ›「统一权限试算表」）');
-  var set = {};
-  stuObjs_(stuValues_(cid, '设定'), ['项目', '值'], '设定').forEach(function (r) { set[r['项目']] = r['值']; });
+  var set = portalSettings_(cid);   // 共用格式版本不认得 → 抛错，照用上一次抄的
   var id = centralId_(set[STU_SRC_SET]);
   if (!id) throw new Error('应用中心还没有建立学生资料');
   return { id: id, mark: id + '|' + (set[STU_SRC_STAMP] || '') };

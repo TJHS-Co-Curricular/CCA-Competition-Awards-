@@ -67,11 +67,14 @@ function fileUpload(p) {
   if (bytes.length > max * 1048576) return { ok: false, errors: ['文件太大（最多 ' + max + ' MB）' + (MIME_PPT.indexOf(mime) >= 0 ? '，PPT 请先导出成 PDF' : '')] };
   var o0 = fileOwner_(ss, p.target, p.id);
   if (!o0) return { ok: false, errors: ['找不到这' + (p.target === 'app' ? '份申请' : '个奖项') + '，请重新载入'] };
+  var year = (byId_(tbl_(ss, 'comps').list, '比赛ID')[o0.compId] || {})['年份'], lk = yearLockWhy_(ss, year);   // 先看年份锁才上传，不留没人用的文件
+  if (lk) return { ok: false, errors: [lk] };
   var name = o0.id + '_' + p.kind + '_' + Utilities.formatDate(new Date(), APP_TZ, 'yyyyMMdd_HHmmss') + '.' + MIME_EXT[mime];
   var file = Drive.Files.create({ name: name, parents: [folder], mimeType: mime }, Utilities.newBlob(bytes, mime, name), { fields: 'id', supportsAllDrives: true });
   return withLock_(function () {
     var o = fileOwner_(ss, p.target, p.id);
     if (!o) return { ok: false, errors: ['找不到这' + (p.target === 'app' ? '份申请' : '个奖项') + '，请重新载入'] };
+    var lk2 = yearLockWhy_(ss, year); if (lk2) return { ok: false, errors: [lk2] };
     var old = o.row[p.kind];
     writeCells_(o.t, [{ row: o.row._row, vals: (function () { var v = { '更新时间': nowText_() }; v[p.kind] = file.id; return v; })() }]);
     SpreadsheetApp.flush();

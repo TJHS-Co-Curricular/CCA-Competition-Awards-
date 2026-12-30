@@ -26,6 +26,16 @@ function ownerEmail_(ss) {
   try { var o = ss.getOwner(); return o ? String(o.getEmail()).toLowerCase() : ''; } catch (e) { return ''; }
 }
 
+/** 直接查学校通讯录（出错会抛错，「检查 / 更新授权」也用）；没有这个人 = '' */
+function directoryLookup_(email) {
+  var res = People.People.searchDirectoryPeople({ query: email, readMask: 'names,emailAddresses', sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'] });
+  var hit = ((res && res.people) || []).filter(function (p) {
+    return (p.emailAddresses || []).some(function (a) { return String(a.value || '').toLowerCase() === email; });
+  })[0];
+  var n = hit && hit.names && hit.names[0];
+  return n ? String(n.displayName || '').trim() : '';
+}
+
 /**
  * 姓名：从 Google「通讯录共享」（学校网域目录）查，People API 进阶服务，权限 directory.readonly。
  * 不用 Admin SDK：它要 Workspace 管理员账号，系统账号不是 → 会被拒（lang-apps-script.md 第 8 节）。
@@ -34,14 +44,7 @@ function ownerEmail_(ss) {
 function directoryName_(email) {
   if (!email) return '';
   try {
-    return cached_('dir|' + email, 21600, function () {
-      var res = People.People.searchDirectoryPeople({ query: email, readMask: 'names,emailAddresses', sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'] });
-      var hit = ((res && res.people) || []).filter(function (p) {
-        return (p.emailAddresses || []).some(function (a) { return String(a.value || '').toLowerCase() === email; });
-      })[0];
-      var n = hit && hit.names && hit.names[0];
-      return { name: n ? String(n.displayName || '').trim() : '' };
-    }).name || '';
+    return cached_('dir|' + email, 21600, function () { return { name: directoryLookup_(email) }; }).name || '';
   } catch (e) { return ''; }
 }
 
@@ -58,6 +61,7 @@ function whoIs_(ss, email) {
   var h = APP_SHEETS.people.head, sheetName = '';
   if (centralOn_(ss)) {
     var c = centralWho_(ss, email);
+    if (c.error) o.error = c.error;   // 读不到应用中心：没有角色，挡下时写出原因
     sheetName = c.name; o.role = APP_ROLES.indexOf(c.role) >= 0 ? c.role : '';
   } else readSheet_(ss, APP_SHEETS.people).rows.forEach(function (r) {
     if (cellText_(r[h[0]]).toLowerCase() !== email) return;
@@ -84,17 +88,21 @@ function requireLogin_() {
   return who;
 }
 
+/** 挡下时加上原因：读不到应用中心（不是没有权限） */
+function whyNo_(who) { return who.error ? '（现在读不到应用中心的权限：' + who.error + '）' : ''; }
+var ADMIN_ONLY = '这个页面 / 动作只有管理员能用。';
+
 /** 名单里有角色的人（管理员 / 老师）。挡下的讯息不叫人「去名单登记」：学生看到会误会 */
 function requireUser_() {
   var who = requireLogin_();
-  if (!who.role) throw new Error('这个页面 / 动作只有登记的老师能用。');
+  if (!who.role) throw new Error('这个页面 / 动作只有登记的老师能用。' + whyNo_(who));
   return who;
 }
 
 /** 按 CAN（Config.gs）检查：enter = 登记，approve = 审批，discipline = 训导处 */
 function requireCan_(what) {
   var who = requireLogin_();
-  if (CAN[what].indexOf(who.role) < 0) throw new Error({ enter: '登记得奖记录只有联课处老师、主任能用。', approve: '审批只有主任能用。', discipline: '这个页面只有训导处能用。' }[what] || '没有权限。');
+  if (CAN[what].indexOf(who.role) < 0) throw new Error(({ enter: '登记得奖记录只有联课处老师、主任能用。', approve: '审批只有主任能用。', discipline: '这个页面只有训导处能用。' }[what] || '没有权限。') + whyNo_(who));
   return who;
 }
 function requireEnter_() { return requireCan_('enter'); }
@@ -103,7 +111,7 @@ function requireDiscipline_() { return requireCan_('discipline'); }
 
 function requireAdmin_() {
   var who = requireLogin_();
-  if (!who.isAdmin) throw new Error('这个页面 / 动作只有管理员能用。');
+  if (!who.isAdmin) throw new Error(ADMIN_ONLY + whyNo_(who));
   return who;
 }
 
