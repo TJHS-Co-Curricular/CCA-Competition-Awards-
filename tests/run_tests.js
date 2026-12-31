@@ -800,6 +800,42 @@ ss.getSheetByName('设定_人员').data.push(['boss@test.tjhs', '测试主任', 
   ok('退回：同一个奖项可以一起退', (g => g.length === 2 && g[0].aw === g[1].aw && back(g.map(pick), '整队名次打错').returned === 2)(mine()) && !mine().length);
 }
 
+
+/* ===== 载入中遮罩（维护者定 2026-12-31）：等后端时整页盖住、「载入中…」居中、按不到别的按钮 ===== */
+{
+  const BDIR = path.join(__dirname, '..', 'apps-script');
+  const bread = f => fs.readFileSync(path.join(BDIR, f), 'utf8');
+  const bok = (name, cond, info) => { if (cond) pass++; else { fail++; fails.push(name + (info !== undefined ? '  → ' + JSON.stringify(info).slice(0, 300) : '')); } };
+  const busy = bread('Busy.html');
+  const pages = fs.readdirSync(BDIR).filter(f => f.endsWith('.html') && /<!DOCTYPE html>/i.test(bread(f)) && !/* 没人操作的电视看板 */['TVBoard.html'].includes(f));
+  bok('载入中遮罩：每个网页都 include_(\'Busy\')', pages.length > 0 && pages.every(f => /include_\('Busy'\)/.test(bread(f))), pages.filter(f => !/include_\('Busy'\)/.test(bread(f))));
+  bok('载入中遮罩：整页盖住，「载入中…」上下左右居中', /#busyMask \{ position: fixed; inset: 0;[^}]*align-items: center; justify-content: center;/.test(busy) && busy.includes('载入中…'));
+  bok('载入中遮罩：键盘也挡（Tab / Enter 按不到下面的按钮）', /addEventListener\('keydown', stopKey, true\)/.test(busy));
+  // 用假的 google.script.run 跑一次：送出就挡，回来（成功或失败）才拿掉；几个同时在等，全部回来才拿掉；quiet 不挡
+  const timers = [], calls = [];
+  const mkEl = () => { const c = new Set(); return { classList: { add: (...a) => a.forEach(x => c.add(x)), remove: (...a) => a.forEach(x => c.delete(x)), contains: x => c.has(x) }, setAttribute() {}, innerHTML: '' }; };
+  let maskEl = null;
+  const runner = st => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => runner(Object.assign({}, st, { ok: f })) : k === 'withFailureHandler' ? f => runner(Object.assign({}, st, { bad: f })) : k === 'withUserObject' ? u => runner(Object.assign({}, st, { u })) : typeof k === 'string' ? (...a) => { calls.push(Object.assign({ fn: k, args: a }, st)); } : undefined });
+  const bctx = { Proxy, google: { script: { run: runner({}) } }, getComputedStyle: () => ({ display: 'none' }),
+    setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].f = () => {}; },
+    document: { body: { appendChild: el => { maskEl = el; } }, documentElement: {}, activeElement: null, addEventListener() {}, querySelectorAll: () => [], contains: () => false, createElement: mkEl } };
+  bctx.window = bctx;
+  vm.createContext(bctx);
+  vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(busy)[1], bctx);
+  const tick = () => { for (const t of timers.splice(0)) if (t.ms <= 1000) t.f(); };
+  const on = () => !!maskEl && maskEl.classList.contains('on'), shown = () => !!maskEl && maskEl.classList.contains('show');
+  const got = [];
+  bctx.google.script.run.withSuccessHandler((v, u) => got.push(v + '/' + u)).withUserObject(7).apiA(1);
+  tick();
+  bok('载入中遮罩：送出就盖住、显示「载入中…」', on() && shown() && calls.length === 1 && calls[0].args[0] === 1);
+  bctx.google.script.run.withFailureHandler(e => got.push('错:' + e)).apiB();
+  calls[0].ok('好', calls[0].u); tick();
+  bok('载入中遮罩：还有一个没回来，继续挡', on() && got[0] === '好/7');
+  calls[1].bad('x'); tick();
+  bok('载入中遮罩：全部回来（含失败）才拿掉，原本的回调照常', !on() && got[1] === '错:x');
+  bctx.Busy.quiet(() => bctx.google.script.run.apiC()); tick();
+  bok('载入中遮罩：Busy.quiet（背景刷新）不挡', !on() && calls.length === 3);
+}
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`);
 if (fail) { console.log('\n失败：\n  ' + fails.join('\n  ')); process.exitCode = 1; }
 module.exports = { CACHE, ctx, ss, as, OWNER, SRC };
