@@ -6,8 +6,8 @@
  */
 
 /** 系统版本：不要手改，用 node push.js 发布 */
-var APP_VERSION = '0.4.0';
-var APP_DATE = '2026-12-30';
+var APP_VERSION = '0.6.0';
+var APP_DATE = '2027-01-01';
 /** 中文程序名：网页标题、页脚用 */
 var APP_NAME = '校外比赛得奖';
 /** 顶栏印章（两个字） */

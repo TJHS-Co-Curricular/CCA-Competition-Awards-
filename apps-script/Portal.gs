@@ -69,9 +69,9 @@ function portalBase_() {
 function portalDeny_(why, title) {
   title = title || '系统设定';
   var esc = function (x) { return String(x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var out = HtmlService.createHtmlOutput('<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8">' + include_('Theme') + '</head><body>' +
+  var out = HtmlService.createHtmlOutput('<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8">' + include_('Theme') + include_('Account') + '</head><body>' +
     '<header class="appbar"><span class="brand"><span class="seal" aria-hidden="true">' + esc(APP_SEAL.slice(0, 1)) + '<br>' + esc(APP_SEAL.slice(1, 2)) + '</span>' + esc(APP_NAME) + ' · ' + esc(title) + '</span></header>' +
-    '<main><div class="msg err">' + (title === '系统设定' ? '系统设定只有管理员可以打开。' + esc(why.replace(ADMIN_ONLY, '')) : esc(why)) + '</div><p><a href="' + esc(portalBase_()) + '" target="_top">‹ 回到' + esc(APP_NAME) + '</a></p></main>' +
+    '<main><div class="msg err">' + (title === '系统设定' ? '系统设定只有管理员可以打开。' + esc(why.replace(ADMIN_ONLY, '')) : esc(why)) + '</div><div data-account-help></div><p><a href="' + esc(portalBase_()) + '" target="_top">‹ 回到' + esc(APP_NAME) + '</a></p></main>' +
     '<footer class="sitefoot noprint">登入者：<span id="who">' + esc(currentLabel_()) + '</span><br>© ' + esc(Utilities.formatDate(new Date(), APP_TZ, 'yyyy')) + ' 循人中学 · ' + esc(APP_NAME) + ' · v' + esc(APP_VERSION) + '</footer></body></html>')
     .setTitle(title + ' · ' + APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
   var fav = portalFavicon_();
