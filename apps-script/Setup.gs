@@ -88,7 +88,7 @@ function initialize_(ss) {
   st.rows.forEach(function (r) { have[cellText_(r['项目'])] = true; });
   APP_SETTINGS.forEach(function (s) { if (!have[s[0]]) st.sh.appendRow(s); });
   seed_(ss, 'levels', SEED_LEVELS.map(function (x) { return { '名称': x[0], '排序': x[1], '状态': '使用中', '说明': x[0] === LEVEL_NO ? '整场不给奖励（要写原因）' : '' }; }));
-  seed_(ss, 'ranks', SEED_RANKS.map(function (x) { return { '名称': x[0], '排序': x[1], '状态': '使用中', '说明': x[0] === RANK_OTHER ? '金奖、Emas、优异奖、Best Entry、特别奖等还没定对应名次的，先选这个，由主任决定' : '' }; }));
+  seed_(ss, 'ranks', SEED_RANKS.map(function (x) { return { '名称': x[0], '排序': x[1], '状态': '使用中', '说明': x[0] === RANK_OTHER ? '金奖、Emas、优异奖、Best Entry、特别奖等还没定对应名次的，先选这个，由联课处决定' : '' }; }));
   seed_(ss, 'rewards', SEED_REWARDS.map(function (x) { return { '生效年份': SEED_REWARD_YEAR, '级别': x[0], '名次类别': x[1], '大功': x[2], '小功': x[3], '优点': x[4], '待主任决定': '', '来源': SEED_REWARD_SRC }; }));
   protectAll_(ss);
   cacheBump_();

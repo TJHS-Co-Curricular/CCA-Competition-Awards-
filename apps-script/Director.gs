@@ -1,5 +1,5 @@
 /**
- * Director.gs —— 界面 2：主任审批（以「比赛」为单位，不是逐个学生）
+ * Director.gs —— 界面 2：联课处审批（以「比赛」为单位，不是逐个学生）
  *
  *   - 定比赛级别，全部得奖者自动套用：同一场比赛的级别必定相同（级别存在「比赛」上，不存在学生上）
  *   - 系统按对照表算好建议奖励；可整场批准，或退回（必填原因）
@@ -51,7 +51,7 @@ function anomalies_(c, rs, aw, table, cap, level) {
 
 /**
  * 一场比赛的审批画面
- * @param p {compId, level?} level = 主任在下拉选的级别（还没保存）；省略 = 比赛已经存的级别
+ * @param p {compId, level?} level = 联课处在下拉选的级别（还没保存）；省略 = 比赛已经存的级别
  */
 function dirComp(p) {
   requireApprove_();
@@ -175,7 +175,7 @@ function dirReturn(p) {
     if (!pick.length) return { ok: false, errors: ['没有可以退回的待审批学生'] };
     var now = nowText_(), logs = [];
     writeCells_(d.recs, pick.map(function (r) {
-      logs.push({ action: '主任退回', id: r['记录ID'], detail: r['学号'] + '：' + why, before: r['状态'], after: ST.draft });
+      logs.push({ action: '联课处退回', id: r['记录ID'], detail: r['学号'] + '：' + why, before: r['状态'], after: ST.draft });
       return { row: r._row, vals: { '状态': ST.draft, '退回原因': why, '更新时间': now } };
     }));
     writeCells_(d.comps, [{ row: c._row, vals: { '更新时间': now } }]);

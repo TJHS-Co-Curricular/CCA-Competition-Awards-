@@ -2,7 +2,7 @@
 /* 外面的 <script> 只是为了让 Google 的 HTML 检查通过；include_ 会拿掉它，内容放进 AppPage 的 <script> 里 */
   /* ==================== 界面 1：联课处老师（JsApp，放进 AppPage 的 <script> 里） ====================
      登记比赛：先搜索赛事 → 打开这一届或登记新的一届 → 申请（一张申请表：个人 / 联课团体）→ 奖项（一个奖一笔，团体可贴多个学号）
-     保存 = 检查通过自动送主任审批；被退回的（草稿）改好再保存，自动回到待审批 */
+     保存 = 检查通过自动送联课处审批；被退回的（草稿）改好再保存，自动回到待审批 */
 
   var SR = { q: '', list: [] }, C = null, FROM = 'enter', AF = null;
 
@@ -12,7 +12,7 @@
 
   function drawEnter() {
     FROM = 'enter'; C = null;
-    $('view').innerHTML = '<div class="card"><h3>照申请表登记</h3><p class="hint">一张申请表一页填完：学生（或联课团体）、比赛、奖项、学号，按一次保存就送主任审批。</p>' +
+    $('view').innerHTML = '<div class="card"><h3>照申请表登记</h3><p class="hint">一张申请表一页填完：学生（或联课团体）、比赛、奖项、学号，按一次保存就送联课处审批。</p>' +
         '<button class="main" id="wStart">＋ 照申请表登记</button></div>' +
       '<div class="card"><h3>或：先找赛事</h3><p class="hint">先搜索已经有的赛事（中文名、英文名、别名都可以），找不到才新增。同一场比赛有很多份申请时，从这里打开比赛比较方便。</p>' +
       '<div class="row"><input id="q" type="text" style="width:360px" placeholder="例：华罗庚、Olimpiad…" value="' + esc(SR.q) + '"><button id="qGo">搜索</button>' +
@@ -39,7 +39,7 @@
         '<h4 class="sec">3. 奖项</h4><p class="hint p2">一个奖一笔：同一个奖的全部学号一起贴在那个奖里。名次类别由你按奖状选；金奖、Emas、优异奖等还没定的，选「其他（待主任决定）」。</p>' +
         '<p class="hint p1">个人申请：学生就是上面的学号，每个奖不用再填学号。</p><div id="qAws"></div>' +
         '<div class="row"><button id="qMore">＋ 再加一个奖项</button></div>' +
-        '<div id="qEx"></div><p class="hint">申请表扫描、团体名单、PPT、奖状照片：保存后在比赛页上传（没交也可以先保存，主任会看到「未交」）。</p>' +
+        '<div id="qEx"></div><p class="hint">申请表扫描、团体名单、PPT、奖状照片：保存后在比赛页上传（没交也可以先保存，联课处会看到「未交」）。</p>' +
         '<div class="row"><button class="main" id="qSave">保存并送审批</button><button id="qCancel">取消</button></div></div>';
       appFieldsBind($('wBox'), null, '');
       drawQEvent();
@@ -172,7 +172,7 @@
       b.disabled = false;
       if (!r.ok) { showMissing($('qEx'), r.missing); if (r.errors && r.errors.length) notSaved(r); else { msg('', ''); $('qEx').scrollIntoView(); } return; }
       S.edits = {}; Q = null; FROM = 'enter'; C = r.view; drawComp();
-      msg('ok', '✔ 已保存申请 ' + r.appId + '：' + r.added + ' 位学生的得奖记录已送主任审批。附件（申请表、名单、PPT、奖状照片）请在下面上传。');
+      msg('ok', '✔ 已保存申请 ' + r.appId + '：' + r.added + ' 位学生的得奖记录已送联课处审批。附件（申请表、名单、PPT、奖状照片）请在下面上传。');
     }).catch(function (e) { b.disabled = false; fail(e); });
   }
 
@@ -306,7 +306,7 @@
   function drawComp() {
     var c = C.comp;
     $('view').innerHTML = lockBox(C.lock) + '<div class="card"><div class="row"><button id="back">‹ 回到' + (FROM === 'list' ? '记录' : '搜索') + '</button><span class="sp"></span><button id="rl">重新载入</button></div>' +
-      '<h3>' + esc(c.name) + '</h3><div class="hint">' + esc(c.id) + ' · 比赛日期 ' + esc(c.date) + (c.host ? ' · 主办方 ' + esc(c.host) : '') + ' · 级别 ' + esc(c.level || '还没定（主任审批时定）') +
+      '<h3>' + esc(c.name) + '</h3><div class="hint">' + esc(c.id) + ' · 比赛日期 ' + esc(c.date) + (c.host ? ' · 主办方 ' + esc(c.host) : '') + ' · 级别 ' + esc(c.level || '还没定（联课处审批时定）') +
       (c.event.en ? ' · ' + esc(c.event.en) : '') + (c.yearWhy ? ' · 年份说明：' + esc(c.yearWhy) : '') + '</div><div class="sum" style="margin-top:6px">' + pills(C.count) + '</div></div>' +
       (C.lock ? '' : '<div class="row"><button class="main" id="addP">＋ 新增申请</button><span class="hint">一张申请表登记一份：个人（一位学生，可以有几个奖）或联课团体（附团体名单、PPT / Canva）。</span></div>') +
       '<div id="apf"></div>' + (C.apps.length ? C.apps.map(drawApp).join('') : '<p class="hint">这场比赛还没有申请。</p>');
@@ -425,7 +425,7 @@
     var box = x ? $('ap-' + x.id).querySelector('[data-apf]') : $('apf');
     all('[data-apf]').concat([$('apf')]).forEach(function (b) { if (b !== box) b.innerHTML = ''; });
     box.innerHTML = '<div class="award"><h4>' + (x ? '修改申请 ' + esc(x.id) : '新增申请') + '</h4>' + appFieldsHtml(x, C) +
-      '<p class="hint">* = 必填。申请表、团体名单、PPT 文件在保存申请后上传（没交也可以先保存，主任会看到「未交」）。</p>' +
+      '<p class="hint">* = 必填。申请表、团体名单、PPT 文件在保存申请后上传（没交也可以先保存，联课处会看到「未交」）。</p>' +
       '<div class="row"><button class="main" id="psave">保存申请</button><button id="pcancel">取消</button></div></div>';
     appFieldsBind(box, x, C.comp.id);
     box.scrollIntoView();
@@ -573,7 +573,7 @@
       b.disabled = false;
       if (!r.ok) { showMissing($('fEx'), r.missing); if (r.errors && r.errors.length) notSaved(r); else { msg('', ''); $('fEx').scrollIntoView(); } return; }
       S.edits = {}; AF = null; C = r.view; drawComp();
-      msg('ok', '✔ 已保存 ' + r.awardId + (r.added ? '：新增 ' + r.added + ' 位学生' : '') + (r.back ? '；' + r.back + ' 位改好送回审批' : '') + (r.added || r.back ? '，已送主任审批' : ''));
+      msg('ok', '✔ 已保存 ' + r.awardId + (r.added ? '：新增 ' + r.added + ' 位学生' : '') + (r.back ? '；' + r.back + ' 位改好送回审批' : '') + (r.added || r.back ? '，已送联课处审批' : ''));
     }).catch(function (e) { b.disabled = false; fail(e); });
   }
 </script>

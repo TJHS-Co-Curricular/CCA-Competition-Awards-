@@ -1,7 +1,7 @@
 <script>
 /* 外面的 <script> 只是为了让 Google 的 HTML 检查通过；include_ 会拿掉它，内容放进 AppPage 的 <script> 里 */
   /* ==================== 统计（JsDash，只放在 ?page=dash） ====================
-     主任批了多少大功 / 小功 / 优点、训导处输入了多少；下面每场比赛一行，按一下展开看学生。只看，不能改 */
+     联课处批了多少大功 / 小功 / 优点、训导处输入了多少；下面每场比赛一行，按一下展开看学生。只看，不能改 */
 
   var H = null, HO = false, HOPEN = {};
 
@@ -20,7 +20,7 @@
 
   function dashPaint() {
     var s = H.sum, need = s.done.n + s.todo.n;
-    $('view').innerHTML = '<div class="card"><div class="row"><h3 style="margin:0">主任批准的奖励</h3><span>比赛年份 <select id="hy">' + opts(H.years, H.year) + '</select></span><span class="sp"></span><button id="hr">重新载入</button></div>' +
+    $('view').innerHTML = '<div class="card"><div class="row"><h3 style="margin:0">联课处批准的奖励</h3><span>比赛年份 <select id="hy">' + opts(H.years, H.year) + '</select></span><span class="sp"></span><button id="hr">重新载入</button></div>' +
       '<div class="tiles">' + tile('大功', s.all.a, s.done.a, '个') + tile('小功', s.all.b, s.done.b, '个') + tile('优点', s.all.c, s.done.c, '个') + tile('要输入的记录', need, s.done.n, '笔') + '</div>' +
       '<p class="hint">已批准 ' + s.all.n + ' 笔，' + s.students + ' 位学生' + (s.zero ? '（其中 ' + s.zero + ' 笔照对照表没有奖励，不用输入）' : '') +
       ' · 待审批 ' + s.pending + ' 笔 · 不给奖励 ' + s.noReward + ' 笔' + (s.back ? ' · <span class="bad">被退回、等老师改 ' + s.back + ' 笔</span>（看「记录 › 只看被退回的」）' : '') + '</p></div>' +

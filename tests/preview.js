@@ -38,7 +38,7 @@ async function shot(browser, name, user, page, dark, width, act) {
   fs.mkdirSync(OUT, { recursive: true });
   const T = 't1@test.tjhs', B = 'boss@test.tjhs', ADM = 'adm@test.tjhs', DIS = 'dis@test.tjhs';
   const C1 = ctx.tbl_(ctx.ssActive_(), 'comps').list[0]['比赛ID'];
-  // 给主任页一点待审批的资料
+  // 给联课处页一点待审批的资料
   const P = as(T, () => ctx.appSave({ compId: C1, f: { '申请类型': '个人', '学号': 'A10050', '接收日期': ctx.thisYear_() + '-03-12', '是否颁奖': true } })).appId;
   as(T, () => ctx.awardSave({ compId: C1, appId: P, f: { '组别项目': '高中组 · 100米', '名次类别': '第3名', '奖状原文': '季军', '奖状数': 1, '奖杯数': 0, '奖牌数': 1 } }));
   as(T, () => ctx.awardSave({ compId: C1, appId: P, f: { '组别项目': '高中组 · 200米', '名次类别': '第1名', '奖状原文': '冠军', '奖状数': 1, '奖杯数': 0, '奖牌数': 1 } }));

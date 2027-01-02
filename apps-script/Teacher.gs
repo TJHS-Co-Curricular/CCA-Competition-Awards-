@@ -1,5 +1,5 @@
 /**
- * Teacher.gs —— 界面 1：联课处老师（主任、管理员也可以用）
+ * Teacher.gs —— 界面 1：联课处老师（联课处、管理员也可以用）
  *
  * 流程：搜索赛事（没有才新增）→ 选 / 建这一届比赛 → 登记申请（一份申请表：个人 / 联课团体）
  *       → 在申请里登记奖项（一个奖一笔，团体可以一次贴多个学号）
@@ -426,7 +426,7 @@ function awardSave(p) {
       if (!a || a['比赛ID'] !== c['比赛ID'] || a['申请ID'] !== app['申请ID']) return { ok: false, errors: ['找不到这个奖项，请重新载入'] };
       if (a['状态'] === '作废') return { ok: false, errors: ['这个奖项已经作废'] };
       mine = d.recs.list.filter(function (r) { return r['奖项ID'] === a['奖项ID']; });
-      if (awardToken_(a, mine) !== p.token) return { ok: false, errors: ['这个奖项在你打开之后被别人改过了（或主任刚审批），请按「重新载入」再改'] };
+      if (awardToken_(a, mine) !== p.token) return { ok: false, errors: ['这个奖项在你打开之后被别人改过了（或联课处刚审批），请按「重新载入」再改'] };
     }
     var plan = awardPlan_(ss, d, { c: c, app: app, a: a, mine: mine, f: ff.f, adds: splitIds_(p.ids), explain: p.explain });
     if (!plan.ok) return { ok: false, errors: plan.errors, missing: plan.missing };

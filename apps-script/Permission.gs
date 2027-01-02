@@ -2,9 +2,9 @@
  * Permission.gs —— 谁可以做什么（前后端分离：网页只送请求，这里决定能不能做）
  *
  *   管理员：试算表拥有者（系统账号，固定是管理员，不用登记）+ 角色 = 管理员。全部都能做，含系统设定。
- *   主任：   登记 + 审批（主任也能做老师的事，维护者定 2026-12-28）。
+ *   联课处： 登记 + 审批，给部门账号（维护者定 2026-12-28；原本叫「主任」，2027-01-02 改名）。
  *   联课处老师：登记比赛、奖项、照片，看状态，处理退回。
- *   训导处： 只看主任批准的记录，打勾「已输入」（Discipline.gs）。
+ *   训导处： 只看联课处批准的记录，打勾「已输入」（Discipline.gs）。
  *   其他人： 没有角色 = 什么都不能用（本系统没有公开功能）。
  * 角色从「联课处应用中心」的「权限」分页读（系统代码 awards）；还没接上才看「设定_人员」。
  *
@@ -102,7 +102,7 @@ function requireUser_() {
 /** 按 CAN（Config.gs）检查：enter = 登记，approve = 审批，discipline = 训导处 */
 function requireCan_(what) {
   var who = requireLogin_();
-  if (CAN[what].indexOf(who.role) < 0) throw new Error(({ enter: '登记得奖记录只有联课处老师、主任能用。', approve: '审批只有主任能用。', discipline: '这个页面只有训导处能用。' }[what] || '没有权限。') + whyNo_(who));
+  if (CAN[what].indexOf(who.role) < 0) throw new Error(({ enter: '登记得奖记录只有联课处、联课处老师能用。', approve: '审批只有联课处能用。', discipline: '这个页面只有训导处能用。' }[what] || '没有权限。') + whyNo_(who));
   return who;
 }
 function requireEnter_() { return requireCan_('enter'); }

@@ -1,7 +1,7 @@
 <script>
 /* 外面的 <script> 只是为了让 Google 的 HTML 检查通过；include_ 会拿掉它，内容放进 AppPage 的 <script> 里 */
   /* ==================== 界面 3：训导处（JsDisc，只放在 ?page=disc） ====================
-     还没输入：主任批准的自动出现 → 在学校系统输入后打勾 → 「保存打勾」；已输入：勾错可以取消（必填原因）
+     还没输入：联课处批准的自动出现 → 在学校系统输入后打勾 → 「保存打勾」；已输入：勾错可以取消（必填原因）
      资料有错 → 「退回」给联课处（必填原因；团体奖可以整个奖项一起退） */
 
   var X = null, DT = 'todo', DF = '';
@@ -86,7 +86,7 @@
     row.id = 'bkRow';
     row.innerHTML = '<td colspan="' + tr.children.length + '"><div class="row"><b>退回 ' + txt(r.sid) + ' ' + esc(r.name) + '</b><input type="text" maxlength="180" style="width:320px;max-width:100%" placeholder="原因（必填，例：名字不对、名次打错）">' +
       (team.length > 1 ? '<label><input type="checkbox"> 同一个奖项的 ' + team.length + ' 位一起退回</label>' : '') +
-      '<button class="danger">确定退回</button><button>不退回</button></div><p class="hint">会回到联课处老师那里改，主任再批准后重新出现在这里。</p></td>';
+      '<button class="danger">确定退回</button><button>不退回</button></div><p class="hint">会回到联课处老师那里改，联课处再批准后重新出现在这里。</p></td>';
     tr.parentNode.insertBefore(row, tr.nextSibling);
     var inp = row.querySelector('input[type=text]'), cb = row.querySelector('input[type=checkbox]'), bs = row.querySelectorAll('button');
     inp.focus();
